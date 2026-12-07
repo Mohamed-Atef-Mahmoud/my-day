@@ -106,7 +106,7 @@ details.fold>summary{cursor:pointer;font-weight:700;padding:10px 0;color:var(--m
 .lay-bubbles .item{padding:7px 6px;width:auto}
 .lay-bubbles .itemrow .item{flex:0 1 auto}
 .lay-bubbles .box{width:20px;height:20px;border-radius:99px;font-size:12px}
-.lay-bubbles .item.done{opacity:.85}
+.lay-bubbles .it:has(.item.done){background:var(--soft);border-color:var(--accent)}
 .lay-bubbles .ipv{margin-left:12px}
 .lay-grid .items{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .lay-grid .it{border:1px solid var(--line);border-radius:14px;background:var(--bg);padding:4px 6px}
@@ -132,6 +132,22 @@ details.fold>summary{cursor:pointer;font-weight:700;padding:10px 0;color:var(--m
 .hc{background:var(--soft)}
 .hc.l1{background:var(--accent);opacity:.5}.hc.l2{background:var(--accent);opacity:.7}.hc.l3{background:var(--accent);opacity:.88}.hc.l4{background:var(--accent)}
 .hc.w{box-shadow:inset 0 0 0 2px var(--ink)}
+textarea,input:not([type]),input[type=text],.tx,.ipv,.sum-note,.jrow,.mtx{unicode-bidi:plaintext;text-align:start}
+.feels{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.feel{border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:5px 11px;font-size:13px;font-weight:600;color:var(--ink)}
+.feel .ar{color:var(--mute);font-weight:500;margin-inline-start:2px}
+.feel.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.feel.on .ar{color:var(--accent-ink);opacity:.85}
+.soft{background:var(--soft);border-radius:14px;padding:12px;margin-top:10px;font-size:14px;line-height:1.5}
+.soft b{display:block;font-size:15px;margin-bottom:2px}
+.memo .mtx{font-size:16px;line-height:1.7;padding:4px 2px;white-space:pre-wrap}
+.memo .mtx b{font-weight:700}
+.breath{text-align:center;padding:6px 0 4px}
+.bcirc{width:190px;height:190px;border-radius:50%;margin:18px auto;background:radial-gradient(circle at 35% 35%,var(--soft),var(--accent));transform:scale(.55);transition:transform 1s ease-in-out;opacity:.9}
+.bcirc.in{transform:scale(1);transition-duration:4s}
+.bcirc.out{transform:scale(.55);transition-duration:6s}
+.bcirc.done{transform:scale(.8);transition-duration:1.5s}
+.blab{font-size:22px;font-weight:700;min-height:32px}
 .progress{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px;box-shadow:var(--shadow)}
 .progress .t{display:flex;justify-content:space-between;font-weight:600;margin-bottom:8px;gap:8px}
 .bar{height:8px;background:var(--soft);border-radius:99px;overflow:hidden}
@@ -152,7 +168,7 @@ details.fold>summary{cursor:pointer;font-weight:700;padding:10px 0;color:var(--m
 .item.kid .box{width:20px;height:20px;border-radius:7px;font-size:13px}
 .item.done .box{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .item.part .box{background:var(--soft);border-color:var(--accent);color:var(--accent)}
-.item.done .tx{color:var(--mute);text-decoration:line-through;text-decoration-color:var(--accent)}
+.item.done .tx{color:var(--ink);font-weight:650}
 .kt{flex:none;border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:3px 10px;font-size:12px;font-weight:600;color:var(--mute);margin-left:4px}
 .extras{margin-top:6px;border-top:1px dashed var(--line);padding-top:8px}
 .extra{display:flex;align-items:center;gap:8px;padding:4px 6px}
@@ -409,6 +425,14 @@ const METRICS = [
   { k: 'health', name: 'Physical health', hint: '1 = unwell · 10 = excellent', emo: ['🤒', '🤕', '😷', '😕', '😐', '🙂', '💪', '💪', '🏃', '🏆'] },
 ];
 
+const FEELS = [
+  ['grateful', '🙏', 'Grateful', 'ممتن'], ['calm', '😌', 'Calm', 'هادي'], ['proud', '💪', 'Proud', 'فخور'], ['loved', '🥰', 'Loved', 'محبوب'], ['hopeful', '🌤', 'Hopeful', 'متفائل'], ['content', '😊', 'Content', 'راضي'],
+  ['tired', '😴', 'Tired', 'تعبان'], ['worried', '😟', 'Worried', 'قلقان'], ['sad', '😔', 'Sad', 'زعلان'], ['frustrated', '😤', 'Frustrated', 'متضايق'], ['overwhelmed', '😣', 'Overwhelmed', 'مضغوط'], ['lonely', '🥺', 'Lonely', 'وحيد'],
+];
+const HEAVY = new Set(['sad', 'overwhelmed', 'lonely', 'worried']);
+const feelsOf = day => (day && day.scores && Array.isArray(day.scores.feel)) ? day.scores.feel : [];
+const feelLine = day => feelsOf(day).map(k => FEELS.find(f => f[0] === k)).filter(Boolean).map(f => `${f[1]} ${f[2]}`).join(', ');
+const heavyDay = day => { const sc = (day && day.scores) || {}; return (sc.happy && sc.happy <= 4) || (sc.mental && sc.mental <= 4) || (sc.anx && sc.anx >= 8) || feelsOf(day).some(k => HEAVY.has(k)); };
 const scoreLine = day => METRICS.filter(m => day.scores && day.scores[m.k]).map(m => `${m.emo[day.scores[m.k] - 1]} ${m.name} ${day.scores[m.k]}`).join(' · ');
 const QUOTES = [{"k": "q", "ar": "﴿ فَإِنَّ مَعَ ٱلْعُسْرِ يُسْرًا إِنَّ مَعَ ٱلْعُسْرِ يُسْرًۭا ﴾", "ref": "سورة الشرح · 5–6"},
   {"k": "q", "ar": "﴿ ٱلَّذِينَ ءَامَنُوا۟ وَتَطْمَئِنُّ قُلُوبُهُم بِذِكْرِ ٱللَّهِ ۗ أَلَا بِذِكْرِ ٱللَّهِ تَطْمَئِنُّ ٱلْقُلُوبُ ﴾", "ref": "سورة الرعد · 28"},
@@ -534,7 +558,7 @@ function activityIndex() {
   Object.entries(days).forEach(([k, d]) => { const a = dayActivity(d); if (a) idx[k] = a; else delete idx[k]; });
   return (actMemo = idx);
 }
-function touchAct(k) { itemMemo = null; skipMemo = null; if (!actMemo) return; const a = days[k] ? dayActivity(days[k]) : null; if (a) actMemo[k] = a; else delete actMemo[k]; }
+function touchAct(k) { itemMemo = null; skipMemo = null; if (k !== todayKey()) memMemo = null; if (!actMemo) return; const a = days[k] ? dayActivity(days[k]) : null; if (a) actMemo[k] = a; else delete actMemo[k]; }
 // Streaks. Gentle mode (default): one missed day in a row doesn't break it, and a day that is still pending (today) never does.
 // Strict mode: any missed day breaks it. Days a task isn't scheduled for are skipped.
 function runStats(has, sched, from) {
@@ -811,7 +835,7 @@ async function accountAction(mode, email, pw) {
   const j = await authReq(mode === 'up' ? '/auth/v1/signup' : '/auth/v1/token?grant_type=password', { email, password: pw });
   if (!j.access_token) return 'confirm';
   const owner = lsGet('owner');
-  if (owner && owner !== (j.user && j.user.id)) { localDocKeys().forEach(k => { try { localStorage.removeItem(LS + k); } catch (e) {} }); lsSet('lastpull', null); dirty = new Set(); saveDirty(); days = {}; cfg = { areas: [] }; Object.keys(flatCache).forEach(x => delete flatCache[x]); actMemo = null; itemMemo = null; skipMemo = null; }
+  if (owner && owner !== (j.user && j.user.id)) { localDocKeys().forEach(k => { try { localStorage.removeItem(LS + k); } catch (e) {} }); lsSet('lastpull', null); dirty = new Set(); saveDirty(); days = {}; cfg = { areas: [] }; Object.keys(flatCache).forEach(x => delete flatCache[x]); actMemo = null; itemMemo = null; skipMemo = null; memMemo = null; }
   setSession(j); lsSet('owner', j.user.id);
   return 'ok';
 }
@@ -971,8 +995,8 @@ function render() {
   const main = document.getElementById('main');
   main.className = editMode ? '' : 'lay-' + (ui.layout || 'cards');
   if (!cfg.areas.length && !editMode) main.innerHTML = '<div class="empty">No areas yet. Tap “Edit areas” to create your first one.</div>';
-  else main.innerHTML = (editMode ? '' : renderProgress() + (view === 'all' ? renderQuote() + renderCheckin() : '')) + renderCards() + (editMode && view === 'all' ? '<button class="btn" data-act="addarea">＋ Add an area</button>' : '');
-  if (sum) renderSummary(); else if (cal) renderCal(); else if (st) renderStats(); else if (td) renderTidy(); else if (bk) renderBackup(); else if (ac) renderAccount(); else if (th) renderTheme(); else if (lk) renderLook(); else if (ar) renderArchive(); else if (tk) renderTask(); else if (rm) renderRem(); else if (mn) renderMenu(); else document.getElementById('modal').innerHTML = '';
+  else main.innerHTML = (editMode ? '' : renderProgress() + (view === 'all' ? renderQuote() + renderCheckin() + renderMemory() : '')) + renderCards() + (editMode && view === 'all' ? '<button class="btn" data-act="addarea">＋ Add an area</button>' : '');
+  if (sum) renderSummary(); else if (cal) renderCal(); else if (st) renderStats(); else if (td) renderTidy(); else if (bk) renderBackup(); else if (ac) renderAccount(); else if (th) renderTheme(); else if (bz) renderBreath(); else if (lk) renderLook(); else if (ar) renderArchive(); else if (tk) renderTask(); else if (rm) renderRem(); else if (mn) renderMenu(); else document.getElementById('modal').innerHTML = '';
 }
 function renderBanner() {
   let h = '';
@@ -985,11 +1009,12 @@ function renderTabs() {
   cfg.areas.forEach(a => { h += `<button class="tab ${view === a.id ? 'on' : ''}" data-act="view" data-id="${esc(a.id)}">${esc(a.emoji)} ${esc(a.name)}</button>`; });
   document.getElementById('tabs').innerHTML = h;
 }
+function showedUp(k) { const d = days[k]; return !!d && (countOf(k) > 0 || Object.keys(d.scores || {}).length > 0 || Object.entries(d.notes || {}).some(([x, v]) => v && !x.startsWith('skip:'))); }
 function renderWeek() {
   let h = '';
   for (let i = -6; i <= 0; i++) {
-    const k = addDays(cur, i), n = countOf(k);
-    h += `<button class="wd ${k === cur ? 'on' : ''}" data-act="goto" data-id="${k}">${WD[parseKey(k).getDay()]}<b>${parseKey(k).getDate()}</b><span class="n">${n ? '✓' + n : ''}</span></button>`;
+    const k = addDays(cur, i);
+    h += `<button class="wd ${k === cur ? 'on' : ''}" data-act="goto" data-id="${k}">${WD[parseKey(k).getDay()]}<b>${parseKey(k).getDate()}</b><span class="n">${showedUp(k) ? '✓' : ''}</span></button>`;
   }
   document.getElementById('week').innerHTML = h;
 }
@@ -1000,7 +1025,7 @@ function renderProgress() {
   areas.forEach(a => { done += areaCounts(a, d)[0]; });
   done += d.extras.filter(e => view === 'all' || e.a === view).length;
   const sk = streakOf(view === 'all' ? null : view), ar = areas[0];
-  const today = done ? `${done === 1 ? '1 thing' : done + ' things'} ${cur === todayKey() ? 'today' : 'that day'} ${done >= 10 ? '🤩' : done >= 5 ? '🎉' : '✓'}` : '';
+  const today = done ? (cur === todayKey() ? 'You showed up today 🌿' : 'You showed up 🌿') : '';
   return `<div class="hero2" data-act="openstats"><span class="he">${tierEmoji(sk.cur)}</span><span class="hn">${sk.cur}</span><span class="hl">day streak${view === 'all' ? '' : ' · ' + esc(ar ? ar.emoji : '')}</span><span class="hr2">${sk.best ? 'Best ' + sk.best : ''}${sk.best && today ? ' · ' : ''}${today}</span></div>`;
 }
 function quoteList() { return QUOTES.concat((ui.myQuotes || []).map(q => ({ k: 'm', ar: q.ar, ref: q.ref || '' }))); }
@@ -1015,9 +1040,38 @@ function renderQuote() {
   const q = quoteOfDay(); if (!q) return '';
   return `<div class="card quote"><div class="qk">${q.k === 'q' ? '📖 Today’s verse' : q.k === 'h' ? '🌙 Today’s hadith' : '✨ Today’s reminder'}</div><div class="ar" lang="ar" dir="rtl">${esc(q.ar)}</div><div class="qref">${esc(q.ref)}</div><div class="qb"><button class="btn small" data-act="qnext">🔀 Another</button><button class="btn small" data-act="qcopy">Copy</button></div></div>`;
 }
+let memMemo = null;
+function memories() {
+  const tk = todayKey();
+  if (memMemo && memMemo.k === tk) return memMemo.list;
+  const names = {}, areaN = {}, list = [], seen = new Set();
+  cfg.areas.forEach(a => { areaN[a.id] = a; a.items.forEach(i => { names[i.id] = i.text; kidsOf(i).forEach(x => { names[x.id] = x.text; }); }); });
+  const add = (k, d) => {
+    if (!d || k >= tk || seen.has(k)) return; seen.add(k);
+    Object.entries(d.notes || {}).forEach(([x, v]) => {
+      if (!v || !String(v).trim() || x.startsWith('skip:')) return;
+      list.push({ k, kind: 'note', what: x === 'day' ? '' : names[x] || (areaN[x] ? areaN[x].emoji + ' ' + areaN[x].name : ''), txt: String(v).trim() });
+    });
+    const wins = dayMains({ done: d.done || {}, extras: d.extras || [] }).map(m => (m.id && names[m.id]) || m.t).filter(Boolean);
+    if (wins.length) list.push({ k, kind: 'wins', wins });
+  };
+  Object.entries(days).forEach(([k, d]) => add(k, d));
+  localDocKeys().forEach(key => { if (key.startsWith('day-')) add(key.slice(4), lsGet(key)); });
+  memMemo = { k: tk, list };
+  return list;
+}
+function renderMemory() {
+  if (ui.memory === false) return '';
+  const list = memories(); if (!list.length) return '';
+  const tk = todayKey();
+  let i; if (ui.mpick && ui.mpick.k === tk && list[ui.mpick.i]) i = ui.mpick.i; else { let h = 11; for (const c of tk) h = (h * 33 + c.charCodeAt(0)) >>> 0; i = h % list.length; }
+  const m = list[i];
+  const body = m.kind === 'note' ? `${m.what ? `<b>${esc(m.what)}</b> — ` : ''}${esc(m.txt)}` : `You did: ${m.wins.slice(0, 5).map(w => '✓ ' + esc(w)).join('  ·  ')}${m.wins.length > 5 ? '  ·  …' : ''}`;
+  return `<div class="card quote memo"><div class="qk">💌 From my journal · ${esc(fmtShort(m.k))}</div><div class="mtx" dir="auto">${body}</div><div class="qb"><button class="btn small" data-act="mnext">🔀 Another</button><button class="btn small" data-act="goto" data-id="${m.k}">Open that day</button></div></div>`;
+}
 function renderCheckin() {
-  const sc = dayOf(cur).scores || {};
-  const brief = METRICS.filter(m => sc[m.k]).map(m => `${m.emo[sc[m.k] - 1]} ${sc[m.k]}`).join('  ·  ') || 'Tap to log how you feel';
+  const day = dayOf(cur), sc = day.scores || {}, fl = feelsOf(day);
+  const brief = [METRICS.filter(m => sc[m.k]).map(m => `${m.emo[sc[m.k] - 1]} ${sc[m.k]}`).join('  ·  '), fl.map(k => (FEELS.find(f => f[0] === k) || [])[1] || '').join('')].filter(Boolean).join('  ·  ') || 'Tap to log how you feel';
   let h = `<div class="card ${ui.checkinOpen ? '' : 'folded'}"><h2 data-act="checkin"><span class="chev">${ui.checkinOpen ? '▾' : '▸'}</span><span>💗 How am I today?</span><span class="cnt">${ui.checkinOpen ? '' : esc(brief)}</span></h2>`;
   if (ui.checkinOpen) {
     METRICS.forEach(m => {
@@ -1026,8 +1080,30 @@ function renderCheckin() {
       for (let n = 1; n <= 10; n++) h += `<button class="sc ${v === n ? 'on' : ''}" data-act="score" data-k="${m.k}" data-id="${n}">${n}</button>`;
       h += `</div><div class="hint">${m.hint}</div></div>`;
     });
+    h += `<div class="metric"><div class="mh"><span class="me">🫶</span><b>What am I feeling?</b></div><div class="feels">${FEELS.map(([k, e, en, ar]) => `<button class="feel ${fl.includes(k) ? 'on' : ''}" data-act="feel" data-id="${k}">${e} ${en} <span class="ar" lang="ar">${ar}</span></button>`).join('')}</div><div class="hint">Tap any that fit. Naming a feeling can make it a little lighter.</div></div>`;
+    if (heavyDay(day)) h += `<div class="soft"><b>🫂 Heavy day? Be gentle with yourself.</b>Logging this already counts, and so does resting. You don’t have to fix everything today.<div style="margin-top:8px"><button class="btn small primary" data-act="breathe">🌬 Breathe with me · 1 min</button></div><div class="hint" style="margin-top:6px">If you ever feel unsafe, reach out to your therapist or local emergency services.</div></div>`;
+    else h += '<div style="margin-top:10px"><button class="btn small" data-act="breathe">🌬 Breathe with me · 1 min</button></div>';
   }
   return h + '</div>';
+}
+let bz = null, breathTimer = null;
+function renderBreath() {
+  document.getElementById('modal').innerHTML = closer(`<h3>🌬 Breathe with me</h3><div class="breath"><div class="bcirc" id="bcirc"></div><div class="blab" id="blab">Get comfortable…</div><div class="hint" id="bcount">6 slow breaths · in for 4 · out for 6</div></div><div class="hint" style="text-align:center">A longer breath out tells your body it’s safe to slow down.</div><div style="margin-top:14px"><button class="btn primary" data-act="closepanel" style="width:100%">Done</button></div>`);
+  const c = document.getElementById('bcirc'); if (c) c.dataset.ph = '';
+  if (!breathTimer) breathTimer = setInterval(breathTick, 200);
+  breathTick();
+}
+function breathTick() {
+  if (!bz) { clearInterval(breathTimer); breathTimer = null; return; }
+  const c = document.getElementById('bcirc'), l = document.getElementById('blab'), n = document.getElementById('bcount'); if (!c) return;
+  const e = (performance.now() - bz.t0) / 1000, t = e - 2;
+  let ph = 'ready', i = 0;
+  if (t >= 60) ph = 'done'; else if (t >= 0) { i = Math.floor(t / 10) + 1; ph = t % 10 < 4 ? 'in' : 'out'; }
+  if (c.dataset.ph !== ph) {
+    c.dataset.ph = ph; c.className = 'bcirc ' + (ph === 'ready' ? '' : ph);
+    l.textContent = ph === 'in' ? 'Breathe in…' : ph === 'out' ? '…and slowly out' : ph === 'done' ? 'Well done 🌿' : 'Get comfortable…';
+  }
+  n.textContent = ph === 'done' ? 'Notice how you feel now. You can update your check-in any time.' : i ? `Breath ${i} of 6` : '6 slow breaths · in for 4 · out for 6';
 }
 function renderCards() {
   const d = dayOf(cur);
@@ -1062,7 +1138,7 @@ function renderCard(a, d) {
   const folded = view === 'all' && ui.collapsed[a.id];
   const [done, total] = areaCounts(a, d);
   const extras = d.extras.filter(e => e.a === a.id), sk = streakOf(a.id);
-  let h = `<div class="card ${folded ? 'folded' : ''}"><h2 data-act="fold" data-a="${esc(a.id)}"><span class="chev">${folded ? '▸' : '▾'}</span><span>${esc(a.emoji)}</span><span>${esc(a.name)}</span><span class="cnt">${sk.cur >= 2 ? '🔥' + sk.cur + ' · ' : ''}${done + extras.length ? '✓ ' + (done + extras.length) : ''}</span></h2>`;
+  let h = `<div class="card ${folded ? 'folded' : ''}"><h2 data-act="fold" data-a="${esc(a.id)}"><span class="chev">${folded ? '▸' : '▾'}</span><span>${esc(a.emoji)}</span><span>${esc(a.name)}</span><span class="cnt">${sk.cur >= 2 ? '🔥' + sk.cur + ' · ' : ''}${done + extras.length ? '✓' : ''}</span></h2>`;
   if (folded) return h + '</div>';
   if (!a.items.some(i => !i.arch)) h += '<div class="empty" style="padding:8px">No items yet. Use “Edit areas” to add some.</div>';
   let hidden = 0, notToday = 0;
@@ -1143,6 +1219,7 @@ function renderRem() {
   b += tg('gentle', 'Gentle streaks', 'One missed day doesn’t reset a streak. The attempt matters.', on('gentle'));
   b += tg('cheer', 'Words of encouragement', 'A kind message when you finish something.', on('cheer'));
   b += '<h4>Verse or hadith of the day</h4>';
+  b += tg('memory', 'Memories from my journal', 'Brings back something you wrote or did on an earlier day.', on('memory'));
   b += tg('quote', 'Show one each day', 'A different one daily, with full tashkeel. Tap “Another” for more.', on('quote'));
   b += '<div class="hint">Texts come from the Uthmani Qur’an and the Forty Hadith of an-Nawawi. Please double-check anything you plan to share or quote.</div>';
   b += `<h4>Add my own</h4><textarea class="note" id="myq-ar" dir="rtl" lang="ar" placeholder="الآية أو الحديث بالتشكيل" style="min-height:60px"></textarea><input id="myq-ref" placeholder="Source (optional)" maxlength="120" style="margin-top:6px"><button class="btn small" data-act="addquote" style="margin-top:6px">＋ Add</button>`;
@@ -1227,16 +1304,15 @@ async function renderCal() {
   const lead = parseKey(cal.month + '-01').getDay(), todayK = todayKey();
   let cells = WD.map(x => `<div class="ch">${x[0]}</div>`).join('');
   for (let i = 0; i < lead; i++) cells += '<div></div>';
-  let total = 0, active = 0;
+  let active = 0;
   keys.forEach(k => {
-    const n = countOf(k); total += n; if (n) active++;
-    const lvl = n === 0 ? 0 : n < 3 ? 1 : n < 6 ? 2 : 3;
-    cells += `<button class="cd l${lvl} ${k === cur ? 'sel' : ''} ${k === todayK ? 'tod' : ''}" data-act="calday" data-id="${k}">${parseKey(k).getDate()}<span>${n || ''}</span></button>`;
+    const on = showedUp(k); if (on) active++;
+    cells += `<button class="cd ${on ? 'l2' : ''} ${k === cur ? 'sel' : ''} ${k === todayK ? 'tod' : ''}" data-act="calday" data-id="${k}">${parseKey(k).getDate()}<span>${on ? '✓' : ''}</span></button>`;
   });
   const title = parseKey(cal.month + '-01').toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   document.getElementById('modal').innerHTML = closer(`
     <div class="sum-head"><button class="ib" data-act="calprev">‹</button><h3 style="margin:0">${esc(title)}</h3><button class="ib" data-act="calnext">›</button></div>
-    <div class="status" style="text-align:center;margin-top:4px">${total} things done on ${active} day${active === 1 ? '' : 's'}. Tap a day to open or edit it.</div>
+    <div class="status" style="text-align:center;margin-top:4px">${active ? `You showed up on ${active} day${active === 1 ? '' : 's'} this month 🌿` : 'A fresh month 🌱'} · tap a day to open it.</div>
     <div class="cal">${cells}</div>
     <div style="display:flex;gap:8px"><button class="btn primary" data-act="calsum" style="flex:1">📋 List this month</button><button class="btn" data-act="closepanel">Close</button></div>`);
 }
@@ -1277,22 +1353,23 @@ async function buildSummary() {
   });
 }
 function summaryText(data) {
-  const out = [];
+  const out = []; let logged = 0;
   data.forEach(day => {
-    if (!day.total && !day.day && !day.groups.length && !scoreLine(day)) return;
+    if (!day.total && !day.day && !day.groups.length && !scoreLine(day) && !feelLine(day)) return;
+    logged++;
     out.push(fmtLong(day.key));
+    if (scoreLine(day)) out.push(`💗 ${scoreLine(day)}`);
+    if (feelLine(day)) out.push(`🫶 Feeling: ${feelLine(day)}`);
     day.groups.forEach(gr => {
       out.push(`${gr.emoji} ${gr.name}`);
       gr.lines.forEach(l => { out.push(`  ${l.only ? '•' : '✓'} ${l.t}`); l.kids.forEach(x => out.push(`      ↳ ${x}`)); if (l.n) out.push(`      📝 ${l.n.replace(/\n/g, ' ')}`); });
       if (gr.note) out.push(`  📝 ${gr.note}`);
     });
-    if (scoreLine(day)) out.push(`💗 ${scoreLine(day)}`);
     if (day.day) out.push(`📝 ${day.day}`);
     out.push('');
   });
-  const total = data.reduce((s, d) => s + d.total, 0);
   if (!out.length) return 'Nothing logged for this period yet.';
-  if (data.length > 1) out.push(`Total: ${total} things done`);
+  if (data.length > 1) out.push(`🌿 Showed up on ${logged} day${logged === 1 ? '' : 's'}`);
   return out.join('\n').trim();
 }
 async function renderSummary() {
@@ -1301,14 +1378,15 @@ async function renderSummary() {
   sum.text = summaryText(data);
   let body = '';
   data.forEach(day => {
-    if (!day.groups.length && !day.day && !scoreLine(day)) return;
-    body += `<div class="sum-day sum-head"><span>${esc(fmtLong(day.key))} · ${day.total} done</span><button class="btn small" data-act="editday" data-id="${day.key}">✏️ Edit day</button></div>`;
+    if (!day.groups.length && !day.day && !scoreLine(day) && !feelLine(day)) return;
+    body += `<div class="sum-day sum-head"><span>${esc(fmtLong(day.key))}</span><button class="btn small" data-act="editday" data-id="${day.key}">✏️ Edit day</button></div>`;
+    if (scoreLine(day)) body += `<div class="sum-line">💗 ${esc(scoreLine(day))}</div>`;
+    if (feelLine(day)) body += `<div class="sum-line">🫶 ${esc(feelLine(day))}</div>`;
     day.groups.forEach(gr => {
       body += `<div class="sum-area">${esc(gr.emoji)} ${esc(gr.name)}</div>`;
-      gr.lines.forEach(l => { body += `<div class="sum-line">${l.only ? '•' : '✓'} ${esc(l.t)}</div>`; l.kids.forEach(x => { body += `<div class="sum-kid">↳ ${esc(x)}</div>`; }); if (l.n) body += `<div class="sum-kid" style="font-style:italic">📝 ${esc(l.n)}</div>`; });
+      gr.lines.forEach(l => { body += `<div class="sum-line">${l.only ? '•' : '✓'} <bdi>${esc(l.t)}</bdi></div>`; l.kids.forEach(x => { body += `<div class="sum-kid">↳ <bdi>${esc(x)}</bdi></div>`; }); if (l.n) body += `<div class="sum-kid" style="font-style:italic">📝 ${esc(l.n)}</div>`; });
       if (gr.note) body += `<div class="sum-note">${esc(gr.note)}</div>`;
     });
-    if (scoreLine(day)) body += `<div class="sum-line" style="margin-top:6px">💗 ${esc(scoreLine(day))}</div>`;
     if (day.day) body += `<div class="sum-note" style="margin-top:6px">📝 ${esc(day.day)}</div>`;
   });
   if (!body) body = '<div class="empty">Nothing logged for this period yet.</div>';
@@ -1316,7 +1394,7 @@ async function renderSummary() {
     <div class="sum-head" style="flex-wrap:wrap"><h3>What I did</h3>
       <div class="seg">${[['day', 'Day'], ['week', '7 days'], ['month', 'Month'], ['custom', 'Custom']].map(([r, l]) => `<button data-act="range" data-id="${r}" class="${sum.range === r ? 'on' : ''}">${l}</button>`).join('')}</div>
     </div>${sum.range === 'custom' ? `<div class="row"><input type="date" data-sumdate="from" value="${esc(sum.from)}"><input type="date" data-sumdate="to" value="${esc(sum.to)}"></div>` : ''}${body}
-    <div style="display:flex;gap:8px;margin-top:16px"><button class="btn primary" data-act="copy" style="flex:1">Copy list</button><button class="btn" data-act="closepanel">Close</button></div>`);
+    <div style="display:flex;gap:8px;margin-top:16px"><button class="btn primary" data-act="copy" style="flex:1">Copy list</button>${navigator.share ? '<button class="btn" data-act="share">📤 Share</button>' : ''}<button class="btn" data-act="closepanel">Close</button></div>`);
 }
 
 /* ---------- stats ---------- */
@@ -1398,6 +1476,9 @@ async function renderStats() {
   cb += '<h4>Most repeated</h4>' + (things.length ? things.map(t => `<div class="hb"><span class="l">${esc(t.t)}</span><div class="bar"><i style="width:${Math.round(t.n / maxT * 100)}%"></i></div><b>${t.n}</b></div>`).join('') : '<div class="hint">Nothing yet.</div>');
   cb += '<h4>Days of the week</h4><div class="wdbars">' + wd.map((c, i) => `<div><i style="height:${Math.round(c / maxW * 56) + 2}px"></i>${WD[i][0]}</div>`).join('') + '</div>';
   body += '<h4>How I felt</h4>';
+  const fc = {}; keys.forEach(k => feelsOf(days[k]).forEach(f => { fc[f] = (fc[f] || 0) + 1; }));
+  const ftop = Object.entries(fc).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, c]) => { const f = FEELS.find(x => x[0] === k); return f ? `${f[1]} ${f[2]} ×${c}` : ''; }).filter(Boolean);
+  if (ftop.length) body += `<div class="insight">🫶 Feelings you named most: ${esc(ftop.join(' · '))}</div>`;
   METRICS.forEach(m => {
     const arr = sums[m.k], avg = arr.length ? (arr.reduce((s, x) => s + x, 0) / arr.length).toFixed(1) : '–';
     body += `<div class="sparkrow"><div class="sh"><span>${m.emo[Math.max(0, Math.round(avg) - 1) || 0]} ${m.name}</span><b>${avg === '–' ? '–' : 'avg ' + avg}</b></div>${spark(pts[m.k], n, m.bad)}</div>`;
@@ -1513,7 +1594,7 @@ async function copyText(t) {
 
 /* ---------- events ---------- */
 async function go(k) { cur = k; await getDay(k); render(); [-6, -5, -4, -3, -2, -1].forEach(n => getDay(addDays(k, n)).then(renderWeek)); }
-const closeAll = () => { sum = cal = st = td = bk = ac = th = mn = tk = rm = ar = lk = null; };
+const closeAll = () => { sum = cal = st = td = bk = ac = th = mn = tk = rm = ar = lk = bz = null; };
 document.addEventListener('click', async ev => {
   if (ev.target.closest('[data-stop]') && !ev.target.closest('[data-act]')) return;
   const el = ev.target.closest('[data-act]'); if (!el) return;
@@ -1576,6 +1657,10 @@ document.addEventListener('click', async ev => {
     case 'summary': closeAll(); sum = { range: 'day', from: addDays(cur, -6), to: cur }; return render();
     case 'opencal': closeAll(); cal = { month: cur.slice(0, 7) }; return render();
     case 'openstats': closeAll(); st = { range: 30 }; return render();
+    case 'feel': { const d = ensureDay(cur), f = feelsOf(d).slice(), i = f.indexOf(id); if (i >= 0) f.splice(i, 1); else f.push(id); if (f.length) d.scores.feel = f; else delete d.scores.feel; saveDay(cur); return render(); }
+    case 'breathe': closeAll(); bz = { t0: performance.now() }; return render();
+    case 'mnext': { const n = memories().length; ui.mpick = { k: todayKey(), i: Math.floor(Math.random() * n) }; saveUi(); return render(); }
+    case 'share': try { await navigator.share({ text: sum.text || '' }); } catch (e) {} return;
     case 'openlook': closeAll(); lk = {}; return render();
     case 'look': { const o = LOOKS.find(x => x.k === id); if (!o) return; ui.look = { font: o.font, fs: o.fs, r: o.r, pad: o.pad }; ui.layout = o.layout; saveUi(); applyLook(); applyTheme({ ...theme, preset: o.theme, accent: '', custom: {} }); saveTheme(); return render(); }
     case 'lookfont': case 'looksize': case 'lookpad': { const key = act === 'lookfont' ? 'font' : act === 'looksize' ? 'fs' : 'pad'; ui.look = Object.assign({}, ui.look, { [key]: key === 'font' ? id : Number(id) }); saveUi(); applyLook(); return render(); }
