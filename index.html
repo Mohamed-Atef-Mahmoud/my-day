@@ -148,6 +148,12 @@ textarea,input:not([type]),input[type=text],.tx,.ipv,.sum-note,.jrow,.mtx{unicod
 .bcirc.out{transform:scale(.55);transition-duration:6s}
 .bcirc.done{transform:scale(.8);transition-duration:1.5s}
 .blab{font-size:22px;font-weight:700;min-height:32px}
+.th4{margin:14px 0 4px;font-size:13px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;font-weight:700}
+.good{display:block;width:100%;margin-top:6px;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px}
+.ktc{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px;font-size:14px;line-height:1.5;unicode-bidi:plaintext}
+.ktc .hint{display:block}
+.sesspre{white-space:pre-wrap;direction:ltr;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:14px;line-height:1.55;max-height:46vh;overflow:auto}
+.modal .lbl{display:block;margin-top:10px;font-weight:600;font-size:14px}
 .progress{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px;box-shadow:var(--shadow)}
 .progress .t{display:flex;justify-content:space-between;font-weight:600;margin-bottom:8px;gap:8px}
 .bar{height:8px;background:var(--soft);border-radius:99px;overflow:hidden}
@@ -239,6 +245,7 @@ textarea,input:not([type]),input[type=text],.tx,.ipv,.sum-note,.jrow,.mtx{unicod
 .spark{width:100%;height:64px;display:block}
 .sparkrow{margin:8px 0}
 .sparkrow .sh{display:flex;justify-content:space-between;font-size:14px}
+.sparkrow.sm{margin:4px 0 10px}.sparkrow.sm .spark{height:34px}.sparkrow .tr{font-weight:700;color:var(--mute)}.sparkrow .tr.up{color:var(--accent)}.sparkrow .tr.dn{color:var(--danger)}
 .tidyrow{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
 .tidyrow .tx{flex:1;min-width:0}
 /* theme picker */
@@ -425,6 +432,22 @@ const METRICS = [
   { k: 'health', name: 'Physical health', hint: '1 = unwell · 10 = excellent', emo: ['🤒', '🤕', '😷', '😕', '😐', '🙂', '💪', '💪', '🏃', '🏆'] },
 ];
 
+const HWX = 'hwx:', isMark = x => x.startsWith('skip:') || x.startsWith(HWX);
+function noteText(x, v) {
+  if (!v || isMark(x)) return '';
+  if (x.startsWith('kt:')) { try { const o = JSON.parse(v); return o.k ? 'Kinder thought: ' + o.k : (o.t || o.s || ''); } catch (e) { return ''; } }
+  return String(v).trim();
+}
+const ISO = t => { t = String(t == null ? '' : t); return /[\u0590-\u08ff]/.test(t) ? '\u2068' + t + '\u2069' : t; };
+const dayTag = k => { const d = parseKey(k); return d.toLocaleDateString(undefined, { weekday: 'short' }) + ' ' + d.getDate(); };
+function therapyLines(d) {
+  const out = [], n = d.notes || {};
+  const good = ['good1', 'good2', 'good3'].map(k => (n[k] || '').trim()).filter(Boolean);
+  if (good.length) out.push('🌱 Good things: ' + good.map(ISO).join(' · '));
+  (cfg.hw || []).forEach(h => { const did = n[HWX + h.id], r = (n['hw:' + h.id] || '').trim(); if (did || r) out.push(`🛋 ${ISO(h.text)}${did ? ' — practised ✓' : ''}${r ? ': ' + ISO(r.replace(/\n/g, ' ')) : ''}`); });
+  Object.keys(n).filter(x => x.startsWith('kt:')).forEach(x => { try { const o = JSON.parse(n[x]); out.push(`💭 ${o.t ? '“' + ISO(o.t) + '” → ' : ''}${ISO(o.k || '')}`); } catch (e) {} });
+  return out;
+}
 const FEELS = [
   ['grateful', '🙏', 'Grateful', 'ممتن'], ['calm', '😌', 'Calm', 'هادي'], ['proud', '💪', 'Proud', 'فخور'], ['loved', '🥰', 'Loved', 'محبوب'], ['hopeful', '🌤', 'Hopeful', 'متفائل'], ['content', '😊', 'Content', 'راضي'],
   ['tired', '😴', 'Tired', 'تعبان'], ['worried', '😟', 'Worried', 'قلقان'], ['sad', '😔', 'Sad', 'زعلان'], ['frustrated', '😤', 'Frustrated', 'متضايق'], ['overwhelmed', '😣', 'Overwhelmed', 'مضغوط'], ['lonely', '🥺', 'Lonely', 'وحيد'],
@@ -683,6 +706,8 @@ function flattenCfg(c) {
       ks.forEach(k => { m['k:' + a.id + ':' + i.id + ':' + k.id] = JSON.stringify({ text: k.text }); });
     });
   });
+  (c.hw || []).forEach(h => { m['hw:' + h.id] = JSON.stringify({ text: h.text, from: h.from, end: h.end || undefined }); });
+  (c.talk || []).forEach(x => { m['tb:' + x.id] = JSON.stringify({ text: x.text, at: x.at }); });
   if (c.theme) m['theme'] = JSON.stringify(c.theme);
   m['dayStart'] = String(c.dayStart || 0);
   return m;
@@ -690,6 +715,8 @@ function flattenCfg(c) {
 function normCfg(v) {
   const c = { areas: (v.areas || []).map(a => ({ id: a.id, name: a.name, emoji: a.emoji, items: (a.items || []).map(i => ({ id: i.id, text: i.text, ...(Array.isArray(i.days) && i.days.length ? { days: i.days } : {}), ...(i.arch ? { arch: true } : {}), kids: (i.kids || []).map(k => ({ id: k.id, text: k.text })) })) })), theme: v.theme, dayStart: v.dayStart || 0, t: Object.assign({}, v.t), _u: v._u };
   if (v.seed) c.seed = true;
+  c.hw = (v.hw || []).map(h => ({ id: h.id, text: h.text, from: h.from, ...(h.end ? { end: h.end } : {}) }));
+  c.talk = (v.talk || []).map(x => ({ id: x.id, text: x.text, at: x.at }));
   const base = v._u || 0;
   Object.keys(flattenCfg(c)).forEach(k => { if (c.t[k] === undefined) c.t[k] = base; });
   return c;
@@ -715,6 +742,8 @@ function mergeCfg(a, b) {
     });
   });
   const out = { areas, t, dayStart: Number(val['dayStart']) || 0, _u: Math.max(a._u || 0, b._u || 0) };
+  out.hw = keys.filter(k => k.startsWith('hw:')).map(k => ({ id: k.slice(3), ...JSON.parse(val[k]) })).sort((x, y) => String(x.from || '').localeCompare(String(y.from || '')));
+  out.talk = keys.filter(k => k.startsWith('tb:')).map(k => ({ id: k.slice(3), ...JSON.parse(val[k]) })).sort((x, y) => (x.at || 0) - (y.at || 0));
   if (val['theme']) out.theme = JSON.parse(val['theme']);
   return out;
 }
@@ -996,11 +1025,12 @@ function render() {
   main.className = editMode ? '' : 'lay-' + (ui.layout || 'cards');
   if (!cfg.areas.length && !editMode) main.innerHTML = '<div class="empty">No areas yet. Tap “Edit areas” to create your first one.</div>';
   else main.innerHTML = (editMode ? '' : renderProgress() + (view === 'all' ? renderQuote() + renderCheckin() + renderMemory() : '')) + renderCards() + (editMode && view === 'all' ? '<button class="btn" data-act="addarea">＋ Add an area</button>' : '');
-  if (sum) renderSummary(); else if (cal) renderCal(); else if (st) renderStats(); else if (td) renderTidy(); else if (bk) renderBackup(); else if (ac) renderAccount(); else if (th) renderTheme(); else if (bz) renderBreath(); else if (lk) renderLook(); else if (ar) renderArchive(); else if (tk) renderTask(); else if (rm) renderRem(); else if (mn) renderMenu(); else document.getElementById('modal').innerHTML = '';
+  if (sum) renderSummary(); else if (cal) renderCal(); else if (st) renderStats(); else if (td) renderTidy(); else if (bk) renderBackup(); else if (ac) renderAccount(); else if (th) renderTheme(); else if (ss) renderSess(); else if (kp) renderKind(); else if (bz) renderBreath(); else if (lk) renderLook(); else if (ar) renderArchive(); else if (tk) renderTask(); else if (rm) renderRem(); else if (mn) renderMenu(); else document.getElementById('modal').innerHTML = '';
 }
 function renderBanner() {
   let h = '';
   if (editMode) h += '<div class="banner" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>✏️ Editing your areas</span><button class="btn small primary" data-act="edit">✅ Done</button></div>';
+  if (!editMode && sessToday() && !ui.sessNudgeOff) h += '<div class="banner" style="cursor:pointer" data-act="opensess">📋 Session today — your summary since last time is ready. Tap to open.</div>';
   if (SB && !session) h += '<div class="banner" style="cursor:pointer" data-act="openac">☁️ Sign in to sync across your devices (saved on this device for now). Tap here.</div>';
   document.getElementById('banner').innerHTML = h;
 }
@@ -1049,8 +1079,9 @@ function memories() {
   const add = (k, d) => {
     if (!d || k >= tk || seen.has(k)) return; seen.add(k);
     Object.entries(d.notes || {}).forEach(([x, v]) => {
-      if (!v || !String(v).trim() || x.startsWith('skip:')) return;
-      list.push({ k, kind: 'note', what: x === 'day' ? '' : names[x] || (areaN[x] ? areaN[x].emoji + ' ' + areaN[x].name : ''), txt: String(v).trim() });
+      const tx = noteText(x, v); if (!tx) return;
+      const hw = x.startsWith('hw:') && (cfg.hw || []).find(h => h.id === x.slice(3));
+      list.push({ k, kind: 'note', what: x === 'day' || x.startsWith('kt:') ? '' : hw ? '🛋 ' + hw.text : /^good\d$/.test(x) ? '🌱 A good thing' : names[x] || (areaN[x] ? areaN[x].emoji + ' ' + areaN[x].name : ''), txt: tx });
     });
     const wins = dayMains({ done: d.done || {}, extras: d.extras || [] }).map(m => (m.id && names[m.id]) || m.t).filter(Boolean);
     if (wins.length) list.push({ k, kind: 'wins', wins });
@@ -1086,7 +1117,154 @@ function renderCheckin() {
   }
   return h + '</div>';
 }
-let bz = null, breathTimer = null;
+let bz = null, breathTimer = null, ss = null, kp = null;
+const openHwMenu = {};
+function allItems() { const out = []; cfg.areas.forEach(a => a.items.forEach(i => out.push(i))); return out; }
+function sessItem() {
+  const all = allItems();
+  if (ui.sessTask === '') return null;
+  if (ui.sessTask) { const f = all.find(i => i.id === ui.sessTask); if (f) return f; }
+  return all.find(i => /session|therapy|therapist|سيشن|جلس|علاج|دكتور/i.test(i.text)) || null;
+}
+function lastSessionDay() { const si = sessItem(); if (!si) return null; const tk = todayKey(), ks = itemKeys(si.id).filter(k => k < tk); return ks.length ? ks[ks.length - 1] : null; }
+function sessToday() { const si = sessItem(); return ui.therapy !== false && cur === todayKey() && !!si && !!si.days && si.days.includes(parseKey(cur).getDay()); }
+function renderTherapy() {
+  if (ui.therapy === false) return '';
+  const d = dayOf(cur), n = d.notes || {}, hw = (cfg.hw || []).filter(h => !h.end), talk = cfg.talk || [], open = ui.therOpen !== false;
+  const kts = Object.keys(n).filter(x => x.startsWith('kt:')), anyGood = ['good1', 'good2', 'good3'].some(k => (n[k] || '').trim());
+  const brief = [hw.length ? '🛋 ' + (hw.some(h => n[HWX + h.id]) ? '✓' : '·') : '', talk.length ? `📌 ${talk.length} to talk about` : '', anyGood ? '🌱 ✓' : '', kts.length ? '💭 ✓' : ''].filter(Boolean).join('  ·  ') || 'Homework · good things · session prep';
+  let h = `<div class="card ${open ? '' : 'folded'}"><h2 data-act="therfold"><span class="chev">${open ? '▾' : '▸'}</span><span>🛋 My therapy</span><span class="cnt">${open ? '' : esc(brief)}</span></h2>`;
+  if (!open) return h + '</div>';
+  if (sessToday()) h += '<div class="soft" style="margin:4px 0 6px"><b>📋 Session today?</b>Your summary since last time is ready.<div style="margin-top:6px"><button class="btn small primary" data-act="opensess">Open my summary</button></div></div>';
+  h += '<div class="th4">🛋 Homework</div><div class="items">';
+  hw.forEach(x => {
+    const did = !!n[HWX + x.id], r = n['hw:' + x.id] || '', nk = 'hw:' + x.id;
+    h += `<div class="it ${openNote[nk] || openHwMenu[x.id] ? 'open' : ''}"><div class="itemrow"><button class="item ${did ? 'done' : ''}" data-act="hwdo" data-id="${esc(x.id)}"><span class="box">${did ? '✓' : ''}</span><span class="tx">${esc(x.text)}${did ? ' <span class="hint">· practised today</span>' : ''}</span></button><button class="chip nb ${r ? 'on' : ''}" data-act="inote" data-id="${esc(nk)}" title="How did it go?">${r ? '📝' : '✎'}</button><button class="chip nb" data-act="hwmenu" data-id="${esc(x.id)}" title="More">⋯</button></div>`;
+    if (openHwMenu[x.id]) h += `<div class="offer">Since ${esc(fmtShort(x.from || todayKey()))}.<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn small" data-act="hwfin" data-id="${esc(x.id)}">🎉 Finished</button><button class="btn small danger" data-act="hwdel" data-id="${esc(x.id)}">${confirmDel === 'hw' + x.id ? 'Tap again to remove' : '🗑 Remove'}</button></div></div>`;
+    if (openNote[nk]) h += `<textarea class="note inote" data-note="${esc(nk)}" placeholder="How did practising go today?">${esc(r)}</textarea>`;
+    else if (r) h += `<div class="ipv" data-act="inote" data-id="${esc(nk)}">${esc(r)}</div>`;
+    h += '</div>';
+  });
+  h += '</div>';
+  if (!hw.length) h += '<div class="hint">Add what your therapist asked you to practise, then tick it on the days you work on it.</div>';
+  h += '<div class="row"><input data-add-hw placeholder="Add homework…" maxlength="200"><button class="btn small" data-act="addhw">Add</button></div>';
+  h += '<div class="th4">📌 To talk about next session</div>';
+  talk.forEach(x => { h += `<div class="extra"><span class="tx">${esc(x.text)}</span><button class="btn small" data-act="deltalk" data-id="${esc(x.id)}" title="Talked about it">✓ Done</button></div>`; });
+  h += '<div class="row"><input data-add-talk placeholder="Something I want to bring up…" maxlength="300"><button class="btn small" data-act="addtalk">Add</button></div>';
+  h += '<div class="th4">🌱 3 good things today</div>';
+  ['Something that went well…', 'Something I’m grateful for…', 'Something kind I did or received…'].forEach((p, i) => { h += `<input class="good" data-note="good${i + 1}" value="${esc(n['good' + (i + 1)] || '')}" placeholder="${p}" maxlength="240">`; });
+  h += '<div class="th4">💭 Kinder thoughts</div>';
+  kts.forEach(x => { try { const o = JSON.parse(n[x]); h += `<div class="ktc" data-act="openkt">${o.t ? `<span class="hint">“${esc(o.t)}”</span>` : ''}→ ${esc(o.k || '…')}</div>`; } catch (e) {} });
+  h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn small" data-act="openkt">💭 Write a kinder thought</button><button class="btn small primary" data-act="opensess">📋 Before my session</button></div>';
+  return h + '</div>';
+}
+function renderKind() {
+  const d = dayOf(cur), n = d.notes || {}, list = Object.keys(n).filter(x => x.startsWith('kt:')), dr = kp.draft || {};
+  let b = '<h3>💭 A kinder thought</h3><div class="hint">When a thought weighs on you, slow it down: write it out, then ask what you would say to a good friend who thought the same thing.</div>';
+  const f = (k, label, ph) => `<span class="lbl">${label}</span><textarea class="note" id="kt-${k}" placeholder="${ph}" style="min-height:52px">${esc(dr[k] || '')}</textarea>`;
+  b += f('s', 'What happened?', 'Just the facts…') + f('t', 'What went through my mind?', 'The thought, in my own words…') + f('f', 'How did I feel?', 'e.g. anxious 7/10, sad…') + f('k', 'A kinder, more balanced thought', 'What would I tell a friend?');
+  b += '<button class="btn primary" data-act="savekt" style="width:100%;margin-top:10px">Save</button>';
+  if (list.length) {
+    b += '<h4>Today</h4>';
+    list.forEach(x => { try { const o = JSON.parse(n[x]); b += `<div class="ktc">${o.s ? `<span class="hint">Happened: ${esc(o.s)}</span>` : ''}${o.t ? `<span class="hint">Thought: ${esc(o.t)}</span>` : ''}${o.f ? `<span class="hint">Felt: ${esc(o.f)}</span>` : ''}<b>→ ${esc(o.k || '…')}</b><div style="margin-top:6px"><button class="btn small" data-act="delkt" data-id="${esc(x)}">${confirmDel === x ? 'Tap again to delete' : '✕ Delete'}</button></div></div>`; } catch (e) {} });
+  }
+  document.getElementById('modal').innerHTML = closer(b + '<div style="margin-top:14px"><button class="btn" data-act="closepanel" style="width:100%">Close</button></div>');
+}
+const SESS_SECTIONS = [['talk', '📌 To talk about'], ['mood', '💗 Mood'], ['feel', '🫶 Feelings'], ['hw', '🛋 Homework'], ['kt', '💭 Kinder thoughts'], ['good', '🌱 Good things'], ['wins', '🏆 What I did'], ['notes', '📝 Notes']];
+function sessKeys() {
+  const tk = todayKey(); let from = ss.mode === 'last' ? lastSessionDay() : null;
+  if (!from) from = addDays(tk, -((ss.mode === '14' ? 14 : 7) - 1));
+  const keys = []; for (let k = from, i = 0; k <= tk && i < 62; k = addDays(k, 1), i++) keys.push(k);
+  return keys;
+}
+function sessText(keys, prev) {
+  const inc = k => !(ui.sessInc && ui.sessInc[k] === false), D = k => days[k] || blankDay(), L = [], sec = t => L.push('', t);
+  const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+  L.push(`🛋 Before my session · ${fmtShort(keys[0])} – ${fmtShort(keys[keys.length - 1])}`);
+  const talk = cfg.talk || [];
+  if (inc('talk') && talk.length) { sec('📌 I want to talk about'); talk.forEach(t => L.push('• ' + ISO(t.text))); }
+  if (inc('mood')) {
+    const rows = [];
+    METRICS.forEach(m => {
+      const v = keys.map(k => D(k).scores[m.k]), got = v.filter(Boolean); if (!got.length) return;
+      const pv = prev.map(k => D(k).scores[m.k]).filter(Boolean), avg = mean(got);
+      let tr = ''; if (pv.length) { const pa = mean(pv), df = avg - pa; tr = ` (before: ${pa.toFixed(1)} ${Math.abs(df) < 0.5 ? '→' : df > 0 ? '↑' : '↓'})`; }
+      rows.push(`${m.emo[Math.max(0, Math.round(avg) - 1)]} ${m.name}: ${avg.toFixed(1)}${tr}${m.bad ? ' · lower is calmer' : ''}`);
+      const bd = keys.map((k, i) => v[i] ? dayTag(k) + ': ' + v[i] : '').filter(Boolean); if (bd.length > 1) rows.push(`    by day: ${bd.join(' · ')}`);
+    });
+    if (rows.length) {
+      sec('💗 Mood (average out of 10)'); rows.forEach(r => L.push(r));
+      const hk = keys.filter(k => D(k).scores.happy).sort((a, b) => D(b).scores.happy - D(a).scores.happy);
+      if (hk.length >= 2 && D(hk[0]).scores.happy !== D(hk[hk.length - 1]).scores.happy) L.push(`Best day: ${fmtShort(hk[0])} · Toughest day: ${fmtShort(hk[hk.length - 1])}`);
+    }
+  }
+  if (inc('feel')) {
+    const fc = {}; keys.forEach(k => feelsOf(D(k)).forEach(f => { fc[f] = (fc[f] || 0) + 1; }));
+    const fl = Object.entries(fc).sort((a, b) => b[1] - a[1]).map(([k, c]) => { const f = FEELS.find(x => x[0] === k); return f ? `${f[1]} ${f[2]} ×${c}` : ''; }).filter(Boolean);
+    if (fl.length) { sec('🫶 Feelings I named'); L.push(fl.join(' · ')); }
+  }
+  if (inc('hw')) {
+    const end = keys[keys.length - 1], hws = (cfg.hw || []).filter(h => String(h.from || '') <= end && (!h.end || h.end >= keys[0]));
+    if (hws.length) {
+      sec('🛋 Homework');
+      hws.forEach(h => {
+        const span = keys.filter(k => k >= String(h.from || '') && (!h.end || k <= h.end)), did = span.filter(k => D(k).notes[HWX + h.id]).length;
+        L.push(`• ${ISO(h.text)} — practised on ${did} of ${span.length} day${span.length === 1 ? '' : 's'}${h.end ? ' (finished ' + fmtShort(h.end) + ')' : ''}`);
+        keys.forEach(k => { const r = (D(k).notes['hw:' + h.id] || '').trim(); if (r) L.push(`    ${fmtShort(k)}: ${ISO(r.replace(/\n/g, ' '))}`); });
+      });
+    }
+  }
+  if (inc('kt')) {
+    const out = [];
+    keys.forEach(k => { const n = D(k).notes; Object.keys(n).filter(x => x.startsWith('kt:')).forEach(x => { try { const o = JSON.parse(n[x]); out.push(`• ${fmtShort(k)}`); if (o.s) out.push(`    What happened: ${ISO(o.s)}`); if (o.t) out.push(`    I thought: ${ISO(o.t)}`); if (o.f) out.push(`    I felt: ${ISO(o.f)}`); if (o.k) out.push(`    Kinder thought: ${ISO(o.k)}`); } catch (e) {} }); });
+    if (out.length) { sec('💭 Kinder thoughts'); out.forEach(x => L.push(x)); }
+  }
+  if (inc('good')) {
+    const out = []; keys.forEach(k => { const g = ['good1', 'good2', 'good3'].map(x => (D(k).notes[x] || '').trim()).filter(Boolean); if (g.length) out.push(`• ${fmtShort(k)}: ${g.map(ISO).join(' · ')}`); });
+    if (out.length) { sec('🌱 Good things'); out.forEach(x => L.push(x)); }
+  }
+  const names = {}; cfg.areas.forEach(a => { names[a.id] = a.emoji + ' ' + a.name; a.items.forEach(i => { names[i.id] = i.text; }); });
+  if (inc('wins')) {
+    const by = {}, extras = [];
+    keys.forEach(k => dayMains(D(k)).forEach(m => { if (m.id) { const key = names[m.id] ? m.id : 't:' + m.t; (by[key] = by[key] || { t: names[m.id] || m.t, n: 0 }).n++; } else if (!extras.includes(m.t)) extras.push(m.t); }));
+    const top = Object.values(by).sort((a, b) => b.n - a.n);
+    if (top.length || extras.length) { sec('🏆 What I did'); top.slice(0, 12).forEach(w => L.push(`• ${ISO(w.t)} — ${w.n} day${w.n === 1 ? '' : 's'}`)); if (extras.length) L.push(`• Also: ${extras.slice(0, 10).map(ISO).join(' · ')}`); }
+  }
+  if (inc('notes')) {
+    const out = [];
+    keys.forEach(k => { const n = D(k).notes; if ((n.day || '').trim()) out.push(`• ${fmtShort(k)}: ${ISO(n.day.trim().replace(/\n/g, ' '))}`); Object.entries(n).forEach(([x, v]) => { if (x === 'day' || !names[x] || !String(v || '').trim()) return; out.push(`• ${fmtShort(k)} · ${ISO(names[x])}: ${ISO(String(v).trim().replace(/\n/g, ' '))}`); }); });
+    if (out.length) { sec('📝 My notes'); out.forEach(x => L.push(x)); }
+  }
+  L.push('', '— from My Journal');
+  return L.join('\n');
+}
+async function renderSess() {
+  document.getElementById('modal').innerHTML = closer('<div class="empty">Gathering your days…</div>');
+  const last = lastSessionDay();
+  if (!ss.mode) ss.mode = last ? 'last' : '7';
+  const keys = sessKeys(), prev = keys.map((_, i) => addDays(keys[0], -(keys.length - i)));
+  await Promise.all(keys.concat(prev).map(getDay));
+  if (!ss) return;
+  ss.text = sessText(keys, prev);
+  const si = sessItem(), inc = k => !(ui.sessInc && ui.sessInc[k] === false);
+  let b = '<h3>📋 Before my session</h3>';
+  b += `<div class="seg">${[['last', 'Since last session'], ['7', '7 days'], ['14', '14 days']].map(([m, l]) => `<button data-act="sessmode" data-id="${m}" class="${ss.mode === m ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  if (ss.mode === 'last') b += `<div class="hint" style="margin-top:6px">${last ? 'Last session: ' + esc(fmtShort(last)) + (si ? ' · from <bdi>“' + esc(si.text) + '”</bdi>' : '') : 'No session found yet, so this shows the last 7 days. Choose your session task at the bottom.'}</div>`;
+  const sp = METRICS.map(m => {
+    const pts = keys.map(k => (days[k] || blankDay()).scores[m.k]).filter(Boolean).map((v, i) => ({ i, v })); if (!pts.length) return '';
+    const pv = prev.map(k => (days[k] || blankDay()).scores[m.k]).filter(Boolean), avg = pts.reduce((a, p) => a + p.v, 0) / pts.length;
+    let tr = ''; if (pv.length) { const df = avg - pv.reduce((a, x) => a + x, 0) / pv.length, good = m.bad ? df < 0 : df > 0; tr = Math.abs(df) < 0.5 ? ' <span class="tr">→</span>' : ` <span class="tr ${good ? 'up' : 'dn'}">${df > 0 ? '↑' : '↓'}</span>`; }
+    return `<div class="sparkrow sm"><div class="sh"><span>${m.name}</span><b>${avg.toFixed(1)}${tr}</b></div>${spark(pts, pts.length, m.bad)}</div>`;
+  }).join('');
+  b += '<h4>Mood trend</h4>' + (sp ? sp + '<div class="hint">Each dot is a day you checked in. Arrows compare with the same number of days before.</div>' : '<div class="hint">No check-ins in this period yet.</div>');
+  b += '<h4>Include</h4><div class="feels">' + SESS_SECTIONS.map(([k, l]) => `<button class="feel ${inc(k) ? 'on' : ''}" data-act="sessinc" data-id="${k}">${l}</button>`).join('') + '</div>';
+  b += '<h4>Ready to share</h4><div class="sesspre">' + esc(ss.text) + '</div>';
+  b += `<div style="display:flex;gap:8px;margin-top:12px"><button class="btn primary" data-act="sesscopy" style="flex:1">Copy</button>${navigator.share ? '<button class="btn" data-act="sessshare">📤 Share</button>' : ''}<button class="btn" data-act="closepanel">Close</button></div>`;
+  const opts = [];
+  cfg.areas.forEach(a => a.items.forEach(i => opts.push(`<option value="${esc(i.id)}" ${ui.sessTask === i.id ? 'selected' : ''}>${esc(a.emoji + ' ' + i.text)}</option>`)));
+  b += `<h4>My session task</h4><select class="note" data-sesstask style="min-height:0"><option value="auto" ${ui.sessTask === undefined || ui.sessTask === null ? 'selected' : ''}>Auto-detect${ui.sessTask == null && si ? ' (' + esc(si.text) + ')' : ''}</option><option value="" ${ui.sessTask === '' ? 'selected' : ''}>None</option>${opts.join('')}</select><div class="hint">The task you tick on session days. “Since last session” starts from the last day you ticked it. If it’s set to certain weekdays, you’ll get a nudge on those days.</div>`;
+  document.getElementById('modal').innerHTML = closer(b);
+}
 function renderBreath() {
   document.getElementById('modal').innerHTML = closer(`<h3>🌬 Breathe with me</h3><div class="breath"><div class="bcirc" id="bcirc"></div><div class="blab" id="blab">Get comfortable…</div><div class="hint" id="bcount">6 slow breaths · in for 4 · out for 6</div></div><div class="hint" style="text-align:center">A longer breath out tells your body it’s safe to slow down.</div><div style="margin-top:14px"><button class="btn primary" data-act="closepanel" style="width:100%">Done</button></div>`);
   const c = document.getElementById('bcirc'); if (c) c.dataset.ph = '';
@@ -1111,6 +1289,7 @@ function renderCards() {
   let h = '';
   areas.forEach(a => { h += editMode ? renderEditCard(a) : renderCard(a, d); });
   if (view === 'all' && !editMode) {
+    h += renderTherapy();
     h += `<div class="card"><h2 style="cursor:default"><span>📝</span><span>How did my day go?</span></h2><textarea class="note" data-note="day" placeholder="Anything about today, good or bad…">${esc(d.notes.day || '')}</textarea></div>`;
   }
   return h;
@@ -1219,6 +1398,7 @@ function renderRem() {
   b += tg('gentle', 'Gentle streaks', 'One missed day doesn’t reset a streak. The attempt matters.', on('gentle'));
   b += tg('cheer', 'Words of encouragement', 'A kind message when you finish something.', on('cheer'));
   b += '<h4>Verse or hadith of the day</h4>';
+  b += tg('therapy', 'My therapy card', 'Homework, things to talk about, 3 good things, kinder thoughts.', on('therapy'));
   b += tg('memory', 'Memories from my journal', 'Brings back something you wrote or did on an earlier day.', on('memory'));
   b += tg('quote', 'Show one each day', 'A different one daily, with full tashkeel. Tap “Another” for more.', on('quote'));
   b += '<div class="hint">Texts come from the Uthmani Qur’an and the Forty Hadith of an-Nawawi. Please double-check anything you plan to share or quote.</div>';
@@ -1266,6 +1446,7 @@ function renderMenu() {
   const row = (act, icon, label, sub) => `<button class="menurow" data-act="${act}"><span class="mi">${icon}</span><span class="ml">${label}${sub ? `<span class="hint">${sub}</span>` : ''}</span></button>`;
   let b = '<h3>Menu</h3>';
   b += row('menuedit', '✏️', editMode ? 'Done editing' : 'Edit areas', 'Rename, add tasks and branches, choose days');
+  b += row('opensess', '📋', 'Before my session', 'Mood trend, feelings, homework, notes — ready to share');
   b += row('openstats', '📓', 'Journal stats', 'Days I wrote, topics I returned to, streaks');
   b += row('opentidy', '🧹', 'Tidy up', 'Duplicates and merging items');
   const nArch = cfg.areas.reduce((n, a) => n + a.items.filter(i => i.arch).length, 0);
@@ -1349,13 +1530,13 @@ async function buildSummary() {
       if (v.p) ln.kids.push(v.t);
     });
     d.extras.filter(e => !find(e.a)).forEach(e => g('other').lines.push({ t: e.t, kids: (e.kids || []).map(x => x.t) }));
-    return { key: k, groups, day: d.notes.day || '', scores: d.scores || {}, total: groups.reduce((s, x) => s + x.lines.filter(l => !l.only).length, 0) };
+    return { key: k, groups, extra: therapyLines(d), day: d.notes.day || '', scores: d.scores || {}, total: groups.reduce((s, x) => s + x.lines.filter(l => !l.only).length, 0) };
   });
 }
 function summaryText(data) {
   const out = []; let logged = 0;
   data.forEach(day => {
-    if (!day.total && !day.day && !day.groups.length && !scoreLine(day) && !feelLine(day)) return;
+    if (!day.total && !day.day && !day.groups.length && !scoreLine(day) && !feelLine(day) && !day.extra.length) return;
     logged++;
     out.push(fmtLong(day.key));
     if (scoreLine(day)) out.push(`💗 ${scoreLine(day)}`);
@@ -1366,6 +1547,7 @@ function summaryText(data) {
       if (gr.note) out.push(`  📝 ${gr.note}`);
     });
     if (day.day) out.push(`📝 ${day.day}`);
+    day.extra.forEach(x => out.push(x));
     out.push('');
   });
   if (!out.length) return 'Nothing logged for this period yet.';
@@ -1378,7 +1560,7 @@ async function renderSummary() {
   sum.text = summaryText(data);
   let body = '';
   data.forEach(day => {
-    if (!day.groups.length && !day.day && !scoreLine(day) && !feelLine(day)) return;
+    if (!day.groups.length && !day.day && !scoreLine(day) && !feelLine(day) && !day.extra.length) return;
     body += `<div class="sum-day sum-head"><span>${esc(fmtLong(day.key))}</span><button class="btn small" data-act="editday" data-id="${day.key}">✏️ Edit day</button></div>`;
     if (scoreLine(day)) body += `<div class="sum-line">💗 ${esc(scoreLine(day))}</div>`;
     if (feelLine(day)) body += `<div class="sum-line">🫶 ${esc(feelLine(day))}</div>`;
@@ -1388,6 +1570,7 @@ async function renderSummary() {
       if (gr.note) body += `<div class="sum-note">${esc(gr.note)}</div>`;
     });
     if (day.day) body += `<div class="sum-note" style="margin-top:6px">📝 ${esc(day.day)}</div>`;
+    day.extra.forEach(x => { body += `<div class="sum-note">${esc(x)}</div>`; });
   });
   if (!body) body = '<div class="empty">Nothing logged for this period yet.</div>';
   document.getElementById('modal').innerHTML = closer(`
@@ -1404,7 +1587,7 @@ function spark(pts, n, bad) {
   const color = bad ? 'var(--danger)' : 'var(--accent)';
   let path = '';
   pts.forEach((p, idx) => { const prev = pts[idx - 1]; path += (prev && p.i - prev.i <= 3 ? 'L' : 'M') + x(p.i).toFixed(1) + ' ' + y(p.v).toFixed(1) + ' '; });
-  return `<svg class="spark" viewBox="0 0 300 66" preserveAspectRatio="none"><path d="${path}" fill="none" style="stroke:${color}" stroke-width="2" vector-effect="non-scaling-stroke" opacity=".8"/>${pts.map(p => `<circle cx="${x(p.i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="2.6" style="fill:${color}"/>`).join('')}</svg>`;
+  return `<svg class="spark" viewBox="0 0 300 66" preserveAspectRatio="none"><path d="${path}" fill="none" style="stroke:${color}" stroke-width="2" vector-effect="non-scaling-stroke" opacity=".8"/><path d="${pts.map(p => 'M' + x(p.i).toFixed(1) + ' ' + y(p.v).toFixed(1) + 'h0').join('')}" style="stroke:${color}" stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
 }
 async function renderStats() {
   document.getElementById('modal').innerHTML = closer('<div class="empty">Crunching your days…</div>');
@@ -1424,14 +1607,14 @@ async function renderStats() {
   });
   const wrote = [], touched = {};
   keys.forEach(k => {
-    const d = days[k], ns = Object.entries(d.notes || {}).filter(([x, v]) => v && String(v).trim() && !x.startsWith('skip:'));
-    if (ns.length) wrote.push({ k, txt: ns.map(x => String(x[1]).trim()).join(' · '), words: ns.reduce((c, x) => c + String(x[1]).trim().split(/\s+/).filter(Boolean).length, 0) });
+    const d = days[k], ns = Object.entries(d.notes || {}).filter(([x, v]) => noteText(x, v));
+    if (ns.length) wrote.push({ k, txt: ns.map(x => noteText(x[0], x[1])).join(' · '), words: ns.reduce((c, x) => c + noteText(x[0], x[1]).split(/\s+/).filter(Boolean).length, 0) });
     const ids = new Set(); Object.entries(d.done).forEach(([id, v]) => ids.add(v.p || id)); ns.forEach(([x]) => { if (itemById[x]) ids.add(x); });
     ids.forEach(id => { const it = itemById[id]; if (it) (touched[it.id] = touched[it.id] || { t: it.text, n: 0 }).n++; });
   });
   const returned = Object.values(touched).filter(x => x.n >= 2).sort((a, b) => b.n - a.n).slice(0, 8), maxR = returned.length ? returned[0].n : 1;
   const words = wrote.reduce((c, w) => c + w.words, 0), nReturned = Object.values(touched).filter(x => x.n >= 2).length, skq = streakOf(null);
-  const wroteOn = k => days[k] && Object.entries(days[k].notes || {}).some(([x, v]) => v && String(v).trim() && !x.startsWith('skip:'));
+  const wroteOn = k => days[k] && Object.entries(days[k].notes || {}).some(([x, v]) => noteText(x, v));
   let journal = `<div class="tiles"><div class="tile"><b>${wrote.length}</b><span>days I wrote · of ${n}</span></div><div class="tile"><b>${words}</b><span>words written</span></div><div class="tile"><b>${nReturned}</b><span>topics I returned to</span></div><div class="tile"><b>${skq.cur}🔥</b><span>day streak · best ${skq.best}</span></div></div>`;
   // heatmap of the last 15 weeks
   const first = hkeys[0], lead = parseKey(first).getDay(), lvl = c => c >= 8 ? 4 : c >= 5 ? 3 : c >= 3 ? 2 : c >= 1 ? 1 : 0;
@@ -1594,7 +1777,7 @@ async function copyText(t) {
 
 /* ---------- events ---------- */
 async function go(k) { cur = k; await getDay(k); render(); [-6, -5, -4, -3, -2, -1].forEach(n => getDay(addDays(k, n)).then(renderWeek)); }
-const closeAll = () => { sum = cal = st = td = bk = ac = th = mn = tk = rm = ar = lk = bz = null; };
+const closeAll = () => { sum = cal = st = td = bk = ac = th = mn = tk = rm = ar = lk = bz = ss = kp = null; };
 document.addEventListener('click', async ev => {
   if (ev.target.closest('[data-stop]') && !ev.target.closest('[data-act]')) return;
   const el = ev.target.closest('[data-act]'); if (!el) return;
@@ -1613,8 +1796,8 @@ document.addEventListener('click', async ev => {
     case 'togglekid': return toggleKid(aid, el.dataset.i, id);
     case 'kidopen': openKids[id] = !openKids[id]; return render();
     case 'fold': if (view === 'all') { ui.collapsed[aid] = !ui.collapsed[aid]; saveUi(); render(); } return;
-    case 'foldall': closeAll(); cfg.areas.forEach(a => { ui.collapsed[a.id] = true; }); ui.checkinOpen = false; saveUi(); return render();
-    case 'unfoldall': closeAll(); ui.collapsed = {}; ui.checkinOpen = true; saveUi(); return render();
+    case 'foldall': closeAll(); cfg.areas.forEach(a => { ui.collapsed[a.id] = true; }); ui.checkinOpen = false; ui.therOpen = false; saveUi(); return render();
+    case 'unfoldall': closeAll(); ui.collapsed = {}; ui.checkinOpen = true; ui.therOpen = true; saveUi(); return render();
     case 'hidedone': closeAll(); ui.hideDone = !ui.hideDone; saveUi(); return render();
     case 'checkin': ui.checkinOpen = !ui.checkinOpen; saveUi(); return render();
     case 'score': { const d = ensureDay(cur), v = Number(id), k = el.dataset.k; if (d.scores[k] === v) delete d.scores[k]; else d.scores[k] = v; saveDay(cur); return render(); }
@@ -1661,6 +1844,28 @@ document.addEventListener('click', async ev => {
     case 'breathe': closeAll(); bz = { t0: performance.now() }; return render();
     case 'mnext': { const n = memories().length; ui.mpick = { k: todayKey(), i: Math.floor(Math.random() * n) }; saveUi(); return render(); }
     case 'share': try { await navigator.share({ text: sum.text || '' }); } catch (e) {} return;
+    case 'therfold': ui.therOpen = ui.therOpen === false; saveUi(); return render();
+    case 'hwdo': { const d = ensureDay(cur), k = HWX + id; if (d.notes[k]) delete d.notes[k]; else { d.notes[k] = '1'; if (ui.cheer !== false) celebrate('Homework practised 🛋', 'That takes real effort. Proud of you 🤗', false); } saveDay(cur); return render(); }
+    case 'hwmenu': openHwMenu[id] = !openHwMenu[id]; confirmDel = null; return render();
+    case 'addhw': { const inp = document.querySelector('[data-add-hw]'), t = (inp && inp.value || '').trim(); if (!t) return; cfg.hw = (cfg.hw || []).concat([{ id: uid(), text: t, from: todayKey() }]); saveCfg(); return render(); }
+    case 'hwfin': { const h = (cfg.hw || []).find(x => x.id === id); if (h) { h.end = todayKey(); saveCfg(); openHwMenu[id] = false; celebrate('Homework finished 🎉', 'It stays in your history and session summaries.', true); } return render(); }
+    case 'hwdel': if (confirmDel !== 'hw' + id) { confirmDel = 'hw' + id; return render(); } cfg.hw = (cfg.hw || []).filter(x => x.id !== id); confirmDel = null; saveCfg(); return render();
+    case 'addtalk': { const inp = document.querySelector('[data-add-talk]'), t = (inp && inp.value || '').trim(); if (!t) return; cfg.talk = (cfg.talk || []).concat([{ id: uid(), text: t, at: nowU() }]); saveCfg(); return render(); }
+    case 'deltalk': cfg.talk = (cfg.talk || []).filter(x => x.id !== id); saveCfg(); toast('Crossed off 📌'); return render();
+    case 'openkt': closeAll(); kp = { draft: {} }; return render();
+    case 'savekt': {
+      const g = k => ((document.getElementById('kt-' + k) || {}).value || '').trim(), o = { s: g('s'), t: g('t'), f: g('f'), k: g('k') };
+      if (!o.s && !o.t && !o.f && !o.k) return toast('Write a little first 💭');
+      const d = ensureDay(cur); d.notes['kt:' + uid()] = JSON.stringify(o); saveDay(cur); kp.draft = {};
+      if (ui.cheer !== false) celebrate('That was kind of you 💭', o.k ? 'Keep this kinder thought close.' : 'Noticing the thought is already a step.', false);
+      return render();
+    }
+    case 'delkt': if (confirmDel !== id) { confirmDel = id; return render(); } { const d = ensureDay(cur); delete d.notes[id]; confirmDel = null; saveDay(cur); return render(); }
+    case 'opensess': closeAll(); ss = {}; return render();
+    case 'sessmode': ss.mode = id; return renderSess();
+    case 'sessinc': ui.sessInc = Object.assign({}, ui.sessInc, { [id]: !!(ui.sessInc && ui.sessInc[id] === false) }); saveUi(); return renderSess();
+    case 'sesscopy': return copyText(ss.text || '');
+    case 'sessshare': try { await navigator.share({ text: ss.text || '' }); } catch (e) {} return;
     case 'openlook': closeAll(); lk = {}; return render();
     case 'look': { const o = LOOKS.find(x => x.k === id); if (!o) return; ui.look = { font: o.font, fs: o.fs, r: o.r, pad: o.pad }; ui.layout = o.layout; saveUi(); applyLook(); applyTheme({ ...theme, preset: o.theme, accent: '', custom: {} }); saveTheme(); return render(); }
     case 'lookfont': case 'looksize': case 'lookpad': { const key = act === 'lookfont' ? 'font' : act === 'looksize' ? 'fs' : 'pad'; ui.look = Object.assign({}, ui.look, { [key]: key === 'font' ? id : Number(id) }); saveUi(); applyLook(); return render(); }
@@ -1757,6 +1962,7 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('change', ev => {
   const el = ev.target;
+  if (el.dataset && el.dataset.sesstask !== undefined) { ui.sessTask = el.value === 'auto' ? undefined : el.value; saveUi(); if (ss) { ss.mode = null; renderSess(); } renderBanner(); return; }
   if (el.dataset && el.dataset.remtime !== undefined) { ui.remind = Object.assign({ on: false, time: '20:00' }, ui.remind, { time: el.value || '20:00', last: null }); saveUi(); toast('Reminder time saved ✓'); return; }
   if (el.dataset && el.dataset.daystart !== undefined) { cfg.dayStart = Number(el.value) || 0; saveCfg(); cur = todayKey(); go(cur); return; }
   if (el.dataset && el.dataset.accent !== undefined) { applyTheme({ ...theme, accent: el.value }); saveTheme(); renderTheme(); return; }
@@ -1781,10 +1987,13 @@ document.addEventListener('keydown', ev => {
   if (t.dataset.addExtra) q(`[data-act="addextra"][data-a="${t.dataset.addExtra}"]`).click();
   if (t.dataset.addItem) q(`[data-act="additem"][data-a="${t.dataset.addItem}"]`).click();
   if (t.dataset.addKid) q(`[data-act="addkid"][data-id="${t.dataset.addKid}"]`).click();
+  if (t.dataset.addHw !== undefined) q('[data-act="addhw"]').click();
+  if (t.dataset.addTalk !== undefined) q('[data-act="addtalk"]').click();
   if (t.dataset.addXkid) q(`[data-act="addxkid"][data-id="${t.dataset.addXkid}"]`).click();
 });
 document.addEventListener('input', ev => {
   const t = ev.target;
+  if (t.id && /^kt-[stfk]$/.test(t.id) && kp) { kp.draft[t.id.slice(3)] = t.value; return; }
   if (t.dataset && t.dataset.lookr !== undefined) { ui.look = Object.assign({}, ui.look, { r: Number(t.value) }); applyLook(); saveUi(); return; }
   if (t.dataset && t.dataset.accent !== undefined) { applyTheme({ ...theme, accent: t.value }); return; }
   if (t.dataset && t.dataset.ccol !== undefined) { applyTheme({ ...theme, custom: { ...theme.custom, [t.dataset.ccol]: t.value } }); return; }
