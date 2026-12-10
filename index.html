@@ -176,8 +176,10 @@ textarea,input:not([type]),input[type=text],.tx,.ipv,.sum-note,.jrow,.mtx{unicod
 .extra .tx{flex:1}
 .extra.kid{padding-left:38px;color:var(--mute)}
 .row{display:flex;gap:6px;margin-top:8px}
+.row textarea{resize:none;line-height:1.4;display:block}.row textarea+.btn{align-self:flex-start;margin-top:2px}
+textarea.note,textarea.grow{overflow-y:hidden;line-height:1.45}
 .row.indent{margin-left:34px}
-.row input,.row select{flex:1;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px}
+.row input,.row select,.row textarea{flex:1;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px}
 .note{width:100%;margin-top:8px;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px;resize:vertical;min-height:44px}
 .lbl{font-size:12px;color:var(--mute);font-weight:600;margin-top:10px;display:block}
 .edit-row{display:flex;gap:6px;align-items:center;margin:4px 0}
@@ -1018,6 +1020,7 @@ function render() {
   if (!cfg.areas.length && !editMode) main.innerHTML = '<div class="empty">No areas yet. Tap “Edit areas” to create your first one.</div>';
   else main.innerHTML = (editMode ? '' : renderProgress() + (view === 'all' ? renderQuote() + renderCheckin() + renderMemory() : '')) + renderCards() + (editMode && view === 'all' ? '<button class="btn" data-act="addarea">＋ Add an area</button>' : '');
   if (sum) renderSummary(); else if (cal) renderCal(); else if (st) renderStats(); else if (td) renderTidy(); else if (bk) renderBackup(); else if (ac) renderAccount(); else if (th) renderTheme(); else if (bz) renderBreath(); else if (lk) renderLook(); else if (ar) renderArchive(); else if (tk) renderTask(); else if (rm) renderRem(); else if (mn) renderMenu(); else document.getElementById('modal').innerHTML = '';
+  requestAnimationFrame(fitAll);
 }
 function renderBanner() {
   let h = '';
@@ -1179,11 +1182,11 @@ function renderCard(a, d) {
     extras.forEach(e => {
       h += `<div class="extra"><span class="box">✓</span><span class="tx">${esc(e.t)}</span><button class="btn small" data-act="xkidtoggle" data-id="${esc(e.id)}">＋ branch</button><button class="btn small" data-act="delextra" data-id="${esc(e.id)}" aria-label="Remove">✕</button></div>`;
       (e.kids || []).forEach(k => { h += `<div class="extra kid"><span class="tx">↳ ${esc(k.t)}</span><button class="btn small" data-act="delxkid" data-id="${esc(e.id)}" data-k="${esc(k.id)}" aria-label="Remove">✕</button></div>`; });
-      if (openXKid[e.id]) h += `<div class="row indent"><input data-add-xkid="${esc(e.id)}" placeholder="Which part did you do?" maxlength="200"><button class="btn small" data-act="addxkid" data-id="${esc(e.id)}">Add</button></div>`;
+      if (openXKid[e.id]) h += `<div class="row indent"><textarea class="grow" rows="1" data-add-xkid="${esc(e.id)}" placeholder="Which part did you do?" maxlength="200"></textarea><button class="btn small" data-act="addxkid" data-id="${esc(e.id)}">Add</button></div>`;
     });
     h += '</div>';
   }
-  h += `<div class="row"><input data-add-extra="${esc(a.id)}" placeholder="Something else I did…" maxlength="200"><button class="btn small" data-act="addextra" data-a="${esc(a.id)}">Add</button></div>`;
+  h += `<div class="row"><textarea class="grow" rows="1" data-add-extra="${esc(a.id)}" placeholder="Something else I did…" maxlength="200"></textarea><button class="btn small" data-act="addextra" data-a="${esc(a.id)}">Add</button></div>`;
   if (view !== 'all' || d.notes[a.id]) {
     h += `<textarea class="note" data-note="${esc(a.id)}" placeholder="Note for ${esc(a.name)} today…">${esc(d.notes[a.id] || '')}</textarea>`;
   }
@@ -1799,9 +1802,27 @@ document.addEventListener('change', ev => {
   if (kind === 'kid') { const it = area.items.find(i => i.id === el.dataset.i); const k = it && kidsOf(it).find(x => x.id === el.dataset.id); if (k) k.text = el.value.trim() || k.text; }
   saveCfg(); renderTabs();
 });
+function fitTa(t) {
+  if (!t || t.tagName !== 'TEXTAREA' || t.readOnly) return;
+  const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight, max = Math.max(160, Math.round(vh * 0.55));
+  t.style.height = 'auto';
+  const h = t.scrollHeight + (t.offsetHeight - t.clientHeight);
+  t.style.height = Math.min(h, max) + 'px';
+  t.style.overflowY = h > max ? 'auto' : 'hidden';
+}
+function fitAll() { document.querySelectorAll('textarea').forEach(fitTa); }
+function keepInView(t) {
+  const vv = window.visualViewport; if (!vv || document.activeElement !== t || t.selectionEnd < t.value.length) return;
+  const r = t.getBoundingClientRect(), bottom = vv.offsetTop + vv.height - 16;
+  if (r.bottom > bottom) window.scrollBy(0, r.bottom - bottom);
+}
+let fitRaf = 0;
+window.addEventListener('resize', () => { cancelAnimationFrame(fitRaf); fitRaf = requestAnimationFrame(fitAll); });
+document.addEventListener('focusin', ev => { const t = ev.target; if (t && t.tagName === 'TEXTAREA') { fitTa(t); setTimeout(() => keepInView(t), 350); } });
 document.addEventListener('keydown', ev => {
   if (ev.key !== 'Enter') return;
   const t = ev.target, q = s => document.querySelector(s);
+  if (t.tagName === 'TEXTAREA' && (t.dataset.addExtra || t.dataset.addXkid)) { if (ev.isComposing) return; ev.preventDefault(); }
   if (t.dataset.addExtra) q(`[data-act="addextra"][data-a="${t.dataset.addExtra}"]`).click();
   if (t.dataset.addItem) q(`[data-act="additem"][data-a="${t.dataset.addItem}"]`).click();
   if (t.dataset.addKid) q(`[data-act="addkid"][data-id="${t.dataset.addKid}"]`).click();
@@ -1809,6 +1830,7 @@ document.addEventListener('keydown', ev => {
 });
 document.addEventListener('input', ev => {
   const t = ev.target;
+  if (t.tagName === 'TEXTAREA') { fitTa(t); keepInView(t); }
   if (t.dataset && t.dataset.lookr !== undefined) { ui.look = Object.assign({}, ui.look, { r: Number(t.value) }); applyLook(); saveUi(); return; }
   if (t.dataset && t.dataset.accent !== undefined) { applyTheme({ ...theme, accent: t.value }); return; }
   if (t.dataset && t.dataset.ccol !== undefined) { applyTheme({ ...theme, custom: { ...theme.custom, [t.dataset.ccol]: t.value } }); return; }
