@@ -222,6 +222,7 @@ textarea.note,textarea.grow{overflow-y:hidden;line-height:1.45}
 .mh b{font-weight:600}
 .mh .mv{margin-left:auto;font-weight:700;color:var(--accent);font-size:18px}
 .scale{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-top:6px}
+.insight.lift{line-height:1.5}.soft .liftnudge{display:block;margin-top:8px}.soft .liftnudge b{display:inline;margin:0}
 .lvls{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:6px}
 .lvb{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 2px;line-height:1.15;font-weight:600}
 .lvb .le{font-size:20px}.lvb .lw{font-size:11.5px}.lvb .la{font-size:11px;font-weight:500;opacity:.85}
@@ -1074,6 +1075,39 @@ function renderQuote() {
   const q = quoteOfDay(); if (!q) return '';
   return `<div class="card quote"><div class="qk">${q.k === 'q' ? '📖 Today’s verse' : q.k === 'h' ? '🌙 Today’s hadith' : '✨ Today’s reminder'}</div><div class="ar" lang="ar" dir="rtl">${esc(q.ar)}</div><div class="qref">${esc(q.ref)}</div><div class="qb"><button class="btn small" data-act="qnext">🔀 Another</button><button class="btn small" data-act="qcopy">Copy</button></div></div>`;
 }
+let liftMemo = null;
+function lifts() {
+  const tk = todayKey(), sig = tk + '|' + cfg.areas.map(a => a.items.map(i => i.id + (i.arch ? '-' : '') + (i.days || []).join('')).join(',')).join('|');
+  if (liftMemo && liftMemo.sig === sig) return liftMemo;
+  const ck = [];
+  for (let n = 1; n <= 90; n++) {
+    const k = addDays(tk, -n), d = days[k] || lsGet('day-' + k);
+    if (!d || !d.scores || !d.scores.happy) continue;
+    ck.push({ wd: parseKey(k).getDay(), good: lvIdx(d.scores.happy) >= 3, ids: new Set(dayMains({ done: d.done || {}, extras: d.extras || [] }).map(m => m.id).filter(Boolean)) });
+  }
+  const list = [];
+  cfg.areas.forEach(a => a.items.forEach(i => {
+    if (i.arch) return;
+    const sched = i.days && i.days.length && i.days.length < 7, pool = sched ? ck.filter(c => i.days.includes(c.wd)) : ck;
+    const w = pool.filter(c => c.ids.has(i.id)), wo = pool.filter(c => !c.ids.has(i.id));
+    if (w.length < 5 || wo.length < 5) return;
+    const gw = w.filter(c => c.good).length, gwo = wo.filter(c => c.good).length, gap = gw / w.length - gwo / wo.length;
+    if (gap >= 0.25 && gw / w.length >= 0.5) list.push({ id: i.id, a: a.id, t: i.text, gw, nw: w.length, gwo, nwo: wo.length, sched, gap });
+  }));
+  list.sort((x, y) => y.gap - x.gap || y.nw - x.nw);
+  liftMemo = { sig, n: ck.length, list: list.slice(0, 3) };
+  return liftMemo;
+}
+function liftsHtml() {
+  const L = lifts();
+  let h = '<h4>🌿 What lifts me</h4>';
+  if (L.list.length) {
+    L.list.forEach(x => { h += `<div class="insight lift"><b><bdi>${esc(x.t)}</bdi></b><br>On those days, <b>${x.gw} of ${x.nw}</b> were 🙂 Good or 😄 Great. On ${x.sched ? 'its other planned days' : 'other days'}, ${x.gwo} of ${x.nwo}.</div>`; });
+    h += '<div class="hint">Patterns, not proof: a good day can also be the reason you did it. Worked out on this phone from your last 90 days.</div>';
+  } else if (L.n < 21) h += `<div class="insight">Keep checking in. You’ve checked in on <b>${L.n}</b> day${L.n === 1 ? '' : 's'} so far. After about ${21 - L.n} more, I can start spotting what lifts your days.</div>`;
+  else h += '<div class="insight">No clear pattern yet. Your good days come from many different things. Keep going 🌱</div>';
+  return h;
+}
 let memMemo = null;
 function memories() {
   const tk = todayKey();
@@ -1117,7 +1151,8 @@ function renderCheckin() {
       h += `</div></div>`;
     });
     h += `<div class="metric"><div class="mh"><span class="me">🫶</span><b>What am I feeling?</b></div><div class="feels">${FEELS.map(([k, e, en, ar]) => `<button class="feel ${fl.includes(k) ? 'on' : ''}" data-act="feel" data-id="${k}">${e} ${en} <span class="ar" lang="ar">${ar}</span></button>`).join('')}</div><div class="hint">Tap any that fit. Naming a feeling can make it a little lighter.</div></div>`;
-    if (heavyDay(day)) h += `<div class="soft"><b>🫂 Heavy day? Be gentle with yourself.</b>Logging this already counts, and so does resting. You don’t have to fix everything today.<div style="margin-top:8px"><button class="btn small primary" data-act="breathe">🌬 Breathe with me · 1 min</button></div><div class="hint" style="margin-top:6px">If you ever feel unsafe, reach out to your therapist or local emergency services.</div></div>`;
+    const doneNow = new Set(dayMains(day).map(x => x.id).filter(Boolean)), lift = heavyDay(day) && lifts().list.find(x => { const it = (cfg.areas.find(a => a.id === x.a) || { items: [] }).items.find(i => i.id === x.id); return it && itemVisible(it, cur) && !doneNow.has(x.id); });
+    if (heavyDay(day)) h += `<div class="soft"><b>🫂 Heavy day? Be gentle with yourself.</b>Logging this already counts, and so does resting. You don’t have to fix everything today.${lift ? `<span class="liftnudge">🌿 Days with <b><bdi>${esc(lift.t)}</bdi></b> are often good days for you. Maybe today, if you feel up to it?</span>` : ''}<div style="margin-top:8px"><button class="btn small primary" data-act="breathe">🌬 Breathe with me · 1 min</button></div><div class="hint" style="margin-top:6px">If you ever feel unsafe, reach out to your therapist or local emergency services.</div></div>`;
     else h += '<div style="margin-top:10px"><button class="btn small" data-act="breathe">🌬 Breathe with me · 1 min</button></div>';
   }
   return h + '</div>';
@@ -1487,20 +1522,6 @@ async function renderStats() {
   const maxA = areaRows.length ? areaRows[0][1] : 1;
   const things = Object.values(byThing).sort((a, b) => b.n - a.n).slice(0, 8), maxT = things.length ? things[0].n : 1;
   const maxW = Math.max(1, ...wd);
-  // insights: how scores differ on days you did an area vs not
-  const ins = [];
-  METRICS.forEach(m => {
-    cfg.areas.forEach(a => {
-      const w = [], wo = [];
-      keys.forEach(k => { const v = days[k].scores[m.k]; if (!v) return; (dayMains(days[k]).some(x => x.a === a.id) ? w : wo).push(v); });
-      if (w.length >= 3 && wo.length >= 3) {
-        const avg = arr => arr.reduce((s, x) => s + x, 0) / arr.length, diff = avg(w) - avg(wo);
-        const lw = lvAvg(m, avg(w)), lo = lvAvg(m, avg(wo));
-        if (Math.abs(diff) >= 1 && lw !== lo) ins.push({ diff: Math.abs(diff), text: `${m.name} was mostly ${lw[0]} ${lw[1]} on days you did ${a.name}, and mostly ${lo[0]} ${lo[1]} on other days.` });
-      }
-    });
-  });
-  ins.sort((a, b) => b.diff - a.diff);
   const bestWd = wd.indexOf(maxW);
   let body = '';
   let cb = `<div class="tiles">
@@ -1509,7 +1530,6 @@ async function renderStats() {
     <div class="tile"><b>${sk.cur}🔥</b><span>day streak · best ${sk.best}</span></div>
     <div class="tile"><b>${best.n}</b><span>best day${best.k ? ' · ' + esc(parseKey(best.k).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })) : ''}</span></div></div>`;
   if (total) cb += `<div class="insight">You were most active on <b>${['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][bestWd]}</b>${areaRows.length ? ` and spent the most effort on <b>${esc(areaName(areaRows[0][0]))}</b>` : ''}.</div>`;
-  ins.slice(0, 3).forEach(x => { body += `<div class="insight">💡 ${esc(x.text)} <span class="hint">(a pattern, not proof of cause)</span></div>`; });
   cb += '<h4>By area</h4>' + (areaRows.length ? areaRows.map(([id, c]) => `<div class="hb"><span class="l">${esc(areaName(id))}</span><div class="bar"><i style="width:${Math.round(c / maxA * 100)}%"></i></div><b>${c}</b></div>`).join('') : '<div class="hint">Nothing yet.</div>');
   cb += '<h4>Streaks <span style="text-transform:none;letter-spacing:0">(now · best)</span></h4>' + [['✨ Overall', null]].concat(cfg.areas.map(a => [a.emoji + ' ' + a.name, a.id])).map(([lbl, id]) => { const q = streakOf(id); return `<div class="hb" style="grid-template-columns:110px 1fr 74px"><span class="l">${esc(lbl)}</span><div class="bar"><i style="width:${q.best ? Math.round(q.cur / q.best * 100) : 0}%"></i></div><b>🔥${q.cur} · ${q.best}</b></div>`; }).join('');
   cb += '<h4>Most repeated</h4>' + (things.length ? things.map(t => `<div class="hb"><span class="l">${esc(t.t)}</span><div class="bar"><i style="width:${Math.round(t.n / maxT * 100)}%"></i></div><b>${t.n}</b></div>`).join('') : '<div class="hint">Nothing yet.</div>');
@@ -1525,7 +1545,7 @@ async function renderStats() {
   document.getElementById('modal').innerHTML = closer(`
     <div class="sum-head" style="flex-wrap:wrap"><h3>📓 Journal stats</h3>
       <div class="seg">${[[7, '7 days'], [30, '30 days'], [90, '90 days']].map(([r, l]) => `<button data-act="srange" data-id="${r}" class="${st.range === r ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-    ${journal}<details class="fold"><summary>📈 Activity counts &amp; streaks</summary>${cb}</details>${body}<div style="margin-top:16px"><button class="btn" data-act="closepanel" style="width:100%">Close</button></div>`);
+    ${liftsHtml()}${journal}<details class="fold"><summary>📈 Activity counts &amp; streaks</summary>${cb}</details>${body}<div style="margin-top:16px"><button class="btn" data-act="closepanel" style="width:100%">Close</button></div>`);
 }
 
 /* ---------- tidy ---------- */
