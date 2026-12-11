@@ -222,6 +222,10 @@ textarea.note,textarea.grow{overflow-y:hidden;line-height:1.45}
 .mh b{font-weight:600}
 .mh .mv{margin-left:auto;font-weight:700;color:var(--accent);font-size:18px}
 .scale{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-top:6px}
+.lvls{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:6px}
+.lvb{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 2px;line-height:1.15;font-weight:600}
+.lvb .le{font-size:20px}.lvb .lw{font-size:11.5px}.lvb .la{font-size:11px;font-weight:500;opacity:.85}
+.mh .ar{font-size:12px;color:var(--mute);font-weight:500}
 .sc{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 0;font-size:13px;font-weight:600;color:var(--mute)}
 .sc.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .hint{font-size:11px;color:var(--mute);margin-top:3px}
@@ -420,12 +424,18 @@ function renderTheme() {
 }
 
 const METRICS = [
-  { k: 'happy', name: 'Happiness', hint: '1 = very low · 10 = great', emo: ['😭', '😢', '😞', '😕', '😐', '🙂', '😊', '😄', '😁', '🤩'] },
-  { k: 'energy', name: 'Energy', hint: '1 = drained · 10 = full of energy', emo: ['😵', '😴', '🥱', '😪', '😐', '🙂', '💪', '⚡', '🔥', '🚀'] },
-  { k: 'anx', name: 'Anxiety', hint: '1 = calm · 10 = very anxious', emo: ['😌', '🙂', '😊', '😐', '😬', '😟', '😰', '😨', '😖', '😱'], bad: true },
-  { k: 'mental', name: 'Mental health', hint: '1 = struggling · 10 = thriving', emo: ['⛈️', '🌧️', '🌧️', '☁️', '🌥️', '⛅', '🌤️', '☀️', '☀️', '🌈'] },
-  { k: 'health', name: 'Physical health', hint: '1 = unwell · 10 = excellent', emo: ['🤒', '🤕', '😷', '😕', '😐', '🙂', '💪', '💪', '🏃', '🏆'] },
+  { k: 'happy', name: 'Happiness', ar: 'المزاج', lv: [['😞', 'Heavy', 'مضايق'], ['😕', 'Low', 'مش مبسوط'], ['😐', 'Okay', 'عادي'], ['🙂', 'Good', 'كويس'], ['😄', 'Great', 'مبسوط جدًا']] },
+  { k: 'energy', name: 'Energy', ar: 'الطاقة', lv: [['😴', 'Drained', 'مُرهق'], ['🥱', 'Low', 'طاقتي قليلة'], ['😐', 'Okay', 'عادي'], ['🙂', 'Good', 'نشيط'], ['⚡', 'Energized', 'مليان طاقة']] },
+  { k: 'anx', name: 'Anxiety', ar: 'القلق', lv: [['😌', 'Calm', 'هادي'], ['🙂', 'A bit tense', 'متوتر شوية'], ['😐', 'Some worry', 'قلقان شوية'], ['😟', 'Anxious', 'قلقان'], ['😰', 'Very anxious', 'قلقان جدًا']], bad: true },
+  { k: 'mental', name: 'Mental health', ar: 'نفسيتي', lv: [['⛈️', 'Struggling', 'تعبان نفسيًا'], ['🌧️', 'Shaky', 'مهزوز'], ['⛅', 'Okay', 'عادي'], ['🌤️', 'Good', 'كويس'], ['☀️', 'Thriving', 'في أحسن حال']] },
+  { k: 'health', name: 'Physical health', ar: 'صحتي', lv: [['🤒', 'Unwell', 'عيان'], ['😕', 'Not great', 'مش أحسن حاجة'], ['😐', 'Okay', 'عادي'], ['🙂', 'Good', 'كويس'], ['💪', 'Excellent', 'ممتاز']] },
 ];
+// a stored score (old 1–10 or new 2/4/6/8/10) → which of the five words it is
+const lvIdx = v => Math.max(0, Math.min(4, Math.ceil(Number(v) / 2) - 1));
+const lvOf = (m, v) => m.lv[lvIdx(v)];
+const lvWord = (m, v) => { const l = lvOf(m, v); return l[0] + ' ' + l[1]; };
+// an average of stored scores → the word it is closest to
+const lvAvg = (m, avg) => m.lv[Math.max(0, Math.min(4, Math.round(avg / 2) - 1))];
 
 const HWX = 'hwx:', isMark = x => x.startsWith('skip:') || x.startsWith(HWX);
 function noteText(x, v) {
@@ -450,7 +460,7 @@ const HEAVY = new Set(['sad', 'overwhelmed', 'lonely', 'worried']);
 const feelsOf = day => (day && day.scores && Array.isArray(day.scores.feel)) ? day.scores.feel : [];
 const feelLine = day => feelsOf(day).map(k => FEELS.find(f => f[0] === k)).filter(Boolean).map(f => `${f[1]} ${f[2]}`).join(', ');
 const heavyDay = day => { const sc = (day && day.scores) || {}; return (sc.happy && sc.happy <= 4) || (sc.mental && sc.mental <= 4) || (sc.anx && sc.anx >= 8) || feelsOf(day).some(k => HEAVY.has(k)); };
-const scoreLine = day => METRICS.filter(m => day.scores && day.scores[m.k]).map(m => `${m.emo[day.scores[m.k] - 1]} ${m.name} ${day.scores[m.k]}`).join(' · ');
+const scoreLine = day => METRICS.filter(m => day.scores && day.scores[m.k]).map(m => { const l = lvOf(m, day.scores[m.k]); return `${l[0]} ${m.name}: ${l[1]}`; }).join(' · ');
 const QUOTES = [{"k": "q", "ar": "﴿ فَإِنَّ مَعَ ٱلْعُسْرِ يُسْرًا إِنَّ مَعَ ٱلْعُسْرِ يُسْرًۭا ﴾", "ref": "سورة الشرح · 5–6"},
   {"k": "q", "ar": "﴿ ٱلَّذِينَ ءَامَنُوا۟ وَتَطْمَئِنُّ قُلُوبُهُم بِذِكْرِ ٱللَّهِ ۗ أَلَا بِذِكْرِ ٱللَّهِ تَطْمَئِنُّ ٱلْقُلُوبُ ﴾", "ref": "سورة الرعد · 28"},
   {"k": "q", "ar": "﴿ وَيَرْزُقْهُ مِنْ حَيْثُ لَا يَحْتَسِبُ ۚ وَمَن يَتَوَكَّلْ عَلَى ٱللَّهِ فَهُوَ حَسْبُهُۥٓ ۚ إِنَّ ٱللَّهَ بَٰلِغُ أَمْرِهِۦ ۚ قَدْ جَعَلَ ٱللَّهُ لِكُلِّ شَىْءٍۢ قَدْرًۭا ﴾", "ref": "سورة الطلاق · 3"},
@@ -1096,14 +1106,15 @@ function renderMemory() {
 }
 function renderCheckin() {
   const day = dayOf(cur), sc = day.scores || {}, fl = feelsOf(day);
-  const brief = [METRICS.filter(m => sc[m.k]).map(m => `${m.emo[sc[m.k] - 1]} ${sc[m.k]}`).join('  ·  '), fl.map(k => (FEELS.find(f => f[0] === k) || [])[1] || '').join('')].filter(Boolean).join('  ·  ') || 'Tap to log how you feel';
+  const brief = [METRICS.filter(m => sc[m.k]).map(m => lvOf(m, sc[m.k])[0]).join(' '), fl.map(k => (FEELS.find(f => f[0] === k) || [])[1] || '').join('')].filter(Boolean).join('  ·  ') || 'Tap to log how you feel';
   let h = `<div class="card ${ui.checkinOpen ? '' : 'folded'}"><h2 data-act="checkin"><span class="chev">${ui.checkinOpen ? '▾' : '▸'}</span><span>💗 How am I today?</span><span class="cnt">${ui.checkinOpen ? '' : esc(brief)}</span></h2>`;
   if (ui.checkinOpen) {
     METRICS.forEach(m => {
       const v = sc[m.k];
-      h += `<div class="metric"><div class="mh"><span class="me">${v ? m.emo[v - 1] : '·'}</span><b>${m.name}</b><span class="mv">${v || ''}</span></div><div class="scale">`;
-      for (let n = 1; n <= 10; n++) h += `<button class="sc ${v === n ? 'on' : ''}" data-act="score" data-k="${m.k}" data-id="${n}">${n}</button>`;
-      h += `</div><div class="hint">${m.hint}</div></div>`;
+      const cur = v ? lvIdx(v) : -1;
+      h += `<div class="metric"><div class="mh"><span class="me">${v ? lvOf(m, v)[0] : '·'}</span><b>${m.name}</b> <span class="ar" lang="ar">${m.ar}</span><span class="mv">${v ? lvOf(m, v)[1] : ''}</span></div><div class="lvls">`;
+      m.lv.forEach(([e, en, ar], i) => { h += `<button class="sc lvb ${cur === i ? 'on' : ''}" data-act="score" data-k="${m.k}" data-id="${(i + 1) * 2}"><span class="le">${e}</span><span class="lw">${en}</span><span class="la" lang="ar">${ar}</span></button>`; });
+      h += `</div></div>`;
     });
     h += `<div class="metric"><div class="mh"><span class="me">🫶</span><b>What am I feeling?</b></div><div class="feels">${FEELS.map(([k, e, en, ar]) => `<button class="feel ${fl.includes(k) ? 'on' : ''}" data-act="feel" data-id="${k}">${e} ${en} <span class="ar" lang="ar">${ar}</span></button>`).join('')}</div><div class="hint">Tap any that fit. Naming a feeling can make it a little lighter.</div></div>`;
     if (heavyDay(day)) h += `<div class="soft"><b>🫂 Heavy day? Be gentle with yourself.</b>Logging this already counts, and so does resting. You don’t have to fix everything today.<div style="margin-top:8px"><button class="btn small primary" data-act="breathe">🌬 Breathe with me · 1 min</button></div><div class="hint" style="margin-top:6px">If you ever feel unsafe, reach out to your therapist or local emergency services.</div></div>`;
@@ -1467,7 +1478,7 @@ async function renderStats() {
   const w1 = lastKeys(7).reduce((c, k) => c + countOf(k), 0), w0 = lastKeys(14).slice(0, 7).reduce((c, k) => c + countOf(k), 0);
   if (w1 || w0) journal += `<div class="insight">This week you did <b>${w1}</b> things${w0 ? ` vs <b>${w0}</b> last week ${w1 > w0 ? '📈' : w1 < w0 ? '🌱 (a quieter week is okay)' : '〰️'}` : ''}.</div>`;
   const hap = hkeys.filter(k => days[k] && days[k].scores && days[k].scores.happy).sort((a, b) => days[b].scores.happy - days[a].scores.happy)[0];
-  if (hap) journal += `<div class="insight">😊 Your happiest logged day lately: <b>${esc(fmtShort(hap))}</b> (${days[hap].scores.happy}/10).</div>`;
+  if (hap) journal += `<div class="insight">😊 Your happiest logged day lately: <b>${esc(fmtShort(hap))}</b> (${esc(lvWord(METRICS[0], days[hap].scores.happy))}).</div>`;
   journal += '<h4>✍️ Days I wrote</h4>' + (wrote.length ? wrote.slice().reverse().slice(0, 6).map(w => `<div class="jrow"><b>${esc(fmtShort(w.k))}</b>${esc(w.txt.length > 110 ? w.txt.slice(0, 110) + '…' : w.txt)}</div>`).join('') : '<div class="hint">No notes in this period yet — tap ✎ beside any task to write.</div>');
   journal += '<h4>🔁 Topics I returned to</h4>' + (returned.length ? returned.map(t => `<div class="hb"><span class="l">${esc(t.t)}</span><div class="bar"><i style="width:${Math.round(t.n / maxR * 100)}%"></i></div><b>${t.n}d</b></div>`).join('') : '<div class="hint">Come back to the same thing on two or more days and it shows up here.</div>');
   const sk = streakOf(null);
@@ -1484,7 +1495,8 @@ async function renderStats() {
       keys.forEach(k => { const v = days[k].scores[m.k]; if (!v) return; (dayMains(days[k]).some(x => x.a === a.id) ? w : wo).push(v); });
       if (w.length >= 3 && wo.length >= 3) {
         const avg = arr => arr.reduce((s, x) => s + x, 0) / arr.length, diff = avg(w) - avg(wo);
-        if (Math.abs(diff) >= 1) ins.push({ diff: Math.abs(diff), text: `${m.name} averaged ${avg(w).toFixed(1)} on days you did ${a.name} vs ${avg(wo).toFixed(1)} on other days.` });
+        const lw = lvAvg(m, avg(w)), lo = lvAvg(m, avg(wo));
+        if (Math.abs(diff) >= 1 && lw !== lo) ins.push({ diff: Math.abs(diff), text: `${m.name} was mostly ${lw[0]} ${lw[1]} on days you did ${a.name}, and mostly ${lo[0]} ${lo[1]} on other days.` });
       }
     });
   });
@@ -1507,8 +1519,8 @@ async function renderStats() {
   const ftop = Object.entries(fc).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, c]) => { const f = FEELS.find(x => x[0] === k); return f ? `${f[1]} ${f[2]} ×${c}` : ''; }).filter(Boolean);
   if (ftop.length) body += `<div class="insight">🫶 Feelings you named most: ${esc(ftop.join(' · '))}</div>`;
   METRICS.forEach(m => {
-    const arr = sums[m.k], avg = arr.length ? (arr.reduce((s, x) => s + x, 0) / arr.length).toFixed(1) : '–';
-    body += `<div class="sparkrow"><div class="sh"><span>${m.emo[Math.max(0, Math.round(avg) - 1) || 0]} ${m.name}</span><b>${avg === '–' ? '–' : 'avg ' + avg}</b></div>${spark(pts[m.k], n, m.bad)}</div>`;
+    const arr = sums[m.k], l = arr.length ? lvAvg(m, arr.reduce((s, x) => s + x, 0) / arr.length) : null;
+    body += `<div class="sparkrow"><div class="sh"><span>${l ? l[0] : '·'} ${m.name}</span><b>${l ? 'mostly ' + l[1] : '–'}</b></div>${spark(pts[m.k], n, m.bad)}</div>`;
   });
   document.getElementById('modal').innerHTML = closer(`
     <div class="sum-head" style="flex-wrap:wrap"><h3>📓 Journal stats</h3>
@@ -1644,7 +1656,7 @@ document.addEventListener('click', async ev => {
     case 'unfoldall': closeAll(); ui.collapsed = {}; ui.checkinOpen = true; saveUi(); return render();
     case 'hidedone': closeAll(); ui.hideDone = !ui.hideDone; saveUi(); return render();
     case 'checkin': ui.checkinOpen = !ui.checkinOpen; saveUi(); return render();
-    case 'score': { const d = ensureDay(cur), v = Number(id), k = el.dataset.k; if (d.scores[k] === v) delete d.scores[k]; else d.scores[k] = v; saveDay(cur); return render(); }
+    case 'score': { const d = ensureDay(cur), v = Number(id), k = el.dataset.k; if (d.scores[k] && lvIdx(d.scores[k]) === lvIdx(v)) delete d.scores[k]; else d.scores[k] = v; saveDay(cur); return render(); }
     case 'addextra': { const inp = document.querySelector(`[data-add-extra="${aid}"]`); return addExtra(aid, inp.value); }
     case 'delextra': { const d = ensureDay(cur); d.extras = d.extras.filter(e => e.id !== id); saveDay(cur); return render(); }
     case 'xkidtoggle': openXKid[id] = !openXKid[id]; return render();
