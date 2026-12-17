@@ -261,6 +261,8 @@ input[type=color]{width:52px;height:38px;border:1px solid var(--line);border-rad
 .menurow .mi{font-size:20px;width:28px;text-align:center}
 .menurow .ml{display:flex;flex-direction:column;font-weight:600}
 .menurow .ml .hint{font-weight:400}
+.sleeprow{display:flex;gap:10px;margin-top:6px}.sleeprow label{flex:1;font-size:12px;color:var(--mute)}.sleeprow input{display:block;width:100%;margin-top:3px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+mark{background:var(--soft);color:inherit;font-weight:700;border-radius:3px;padding:0 1px}
 </style>
 </head>
 <body>
@@ -439,7 +441,7 @@ const lvWord = (m, v) => { const l = lvOf(m, v); return l[0] + ' ' + l[1]; };
 // an average of stored scores → the word it is closest to
 const lvAvg = (m, avg) => m.lv[Math.max(0, Math.min(4, Math.round(avg / 2) - 1))];
 
-const HWX = 'hwx:', isMark = x => x.startsWith('skip:') || x.startsWith(HWX);
+const HWX = 'hwx:', isMark = x => x.startsWith('skip:') || x.startsWith(HWX) || x.startsWith('sleep:');
 function noteText(x, v) {
   if (!v || isMark(x)) return '';
   if (x.startsWith('kt:')) { try { const o = JSON.parse(v); return o.k ? 'Kinder thought: ' + o.k : (o.t || o.s || ''); } catch (e) { return ''; } }
@@ -548,7 +550,7 @@ let days = {};            // key -> {done:{id:{t,a,p?,pt?}}, extras:[{id,a,t,kid
 let cur = todayKey();
 let view = 'all';
 let editMode = false;
-let ia = null, sum = null, cal = null, st = null, td = null, bk = null, ac = null, th = null, mn = null, tk = null, rm = null, ar = null, lk = null, ready = false, pendingRender = false;
+let sr = null, ia = null, sum = null, cal = null, st = null, td = null, bk = null, ac = null, th = null, mn = null, tk = null, rm = null, ar = null, lk = null, ready = false, pendingRender = false;
 let confirmDel = null;
 let openKids = {}, openXKid = {}, openEditKids = {}, openEditDays = {};
 let ui = Object.assign({ collapsed: {}, hideDone: false, checkinOpen: true, ignored: {} }, (function () { try { return JSON.parse(localStorage.getItem('mydaytracker:ui')) || {}; } catch (e) { return {}; } })());
@@ -1034,21 +1036,33 @@ function render() {
   main.className = editMode ? '' : 'lay-' + (ui.layout || 'cards');
   if (!cfg.areas.length && !editMode) main.innerHTML = '<div class="empty">No areas yet. Tap “Edit areas” to create your first one.</div>';
   else main.innerHTML = (editMode ? '' : renderProgress() + (view === 'all' ? renderQuote() + renderCheckin() + renderMemory() : '')) + renderCards() + (editMode && view === 'all' ? '<button class="btn" data-act="addarea">＋ Add an area</button>' : '');
-  if (sum) renderSummary(); else if (cal) renderCal(); else if (st) renderStats(); else if (td) renderTidy(); else if (bk) renderBackup(); else if (ac) renderAccount(); else if (th) renderTheme(); else if (bz) renderBreath(); else if (ia) renderIdeas(); else if (lk) renderLook(); else if (ar) renderArchive(); else if (tk) renderTask(); else if (rm) renderRem(); else if (mn) renderMenu(); else document.getElementById('modal').innerHTML = '';
+  if (sum) renderSummary(); else if (cal) renderCal(); else if (st) renderStats(); else if (td) renderTidy(); else if (bk) renderBackup(); else if (ac) renderAccount(); else if (th) renderTheme(); else if (bz) renderBreath(); else if (sr) renderSearch(); else if (ia) renderIdeas(); else if (lk) renderLook(); else if (ar) renderArchive(); else if (tk) renderTask(); else if (rm) renderRem(); else if (mn) renderMenu(); else document.getElementById('modal').innerHTML = '';
   requestAnimationFrame(fitAll);
 }
 function renderBanner() {
   let h = '';
   if (editMode) h += '<div class="banner" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>✏️ Editing your areas</span><button class="btn small primary" data-act="edit">✅ Done</button></div>';
   if (SB && !session) h += '<div class="banner" style="cursor:pointer" data-act="openac">☁️ Sign in to sync across your devices (saved on this device for now). Tap here.</div>';
+  const eve = eveNudge();
+  if (eve) h += `<div class="banner" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>🌙 How did the day end? Your scores were set at ${esc(eve)}.</span><span style="display:flex;gap:6px;flex-shrink:0"><button class="btn small primary" data-act="eve">Update</button><button class="btn small" data-act="eveoff" aria-label="Not tonight">✕</button></span></div>`;
   document.getElementById('banner').innerHTML = h;
+}
+function eveNudge() {
+  if (editMode || cur !== todayKey() || ui.eveOff === cur) return '';
+  const d = days[cur]; if (!d || !d.scores || !Object.keys(d.scores).length) return '';
+  if (new Date().getHours() < 17) return '';
+  const ts = Object.keys(d.scores).map(k => (d.t || {})['s:' + k] || 0).filter(Boolean);
+  if (!ts.length) return '';
+  const last = Math.max(...ts);
+  if (Date.now() - last < 4 * 3600000) return '';
+  return new Date(last).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 function renderTabs() {
   let h = `<button class="tab ${view === 'all' ? 'on' : ''}" data-act="view" data-id="all">✨ Everything</button>`;
   cfg.areas.forEach(a => { h += `<button class="tab ${view === a.id ? 'on' : ''}" data-act="view" data-id="${esc(a.id)}">${esc(a.emoji)} ${esc(a.name)}</button>`; });
   document.getElementById('tabs').innerHTML = h;
 }
-function showedUp(k) { const d = days[k]; return !!d && (countOf(k) > 0 || Object.keys(d.scores || {}).length > 0 || Object.entries(d.notes || {}).some(([x, v]) => v && !x.startsWith('skip:'))); }
+function showedUp(k) { const d = days[k]; return !!d && (countOf(k) > 0 || Object.keys(d.scores || {}).length > 0 || Object.entries(d.notes || {}).some(([x, v]) => v && !isMark(x))); }
 function renderWeek() {
   let h = '';
   for (let i = -6; i <= 0; i++) {
@@ -1142,10 +1156,18 @@ function renderMemory() {
   const body = m.kind === 'note' ? `${m.what ? `<b>${esc(m.what)}</b> — ` : ''}${esc(m.txt)}` : `You did: ${m.wins.slice(0, 5).map(w => '✓ ' + esc(w)).join('  ·  ')}${m.wins.length > 5 ? '  ·  …' : ''}`;
   return `<div class="card quote memo"><div class="qk">💌 From my journal · ${esc(fmtShort(m.k))}</div><div class="mtx" dir="auto">${body}</div><div class="qb"><button class="btn small" data-act="mnext">🔀 Another</button><button class="btn small" data-act="goto" data-id="${m.k}">Open that day</button></div></div>`;
 }
+const fmtT = t => { const [h, m] = t.split(':').map(Number), d = new Date(2000, 0, 1, h, m); return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
+function sleepOf(day) {
+  const n = (day && day.notes) || {}, b = n['sleep:bed'], w = n['sleep:wake'];
+  if (!b || !w || !/^\d\d:\d\d$/.test(b) || !/^\d\d:\d\d$/.test(w)) return null;
+  const mins = x => { const [h, m] = x.split(':').map(Number); return h * 60 + m; };
+  const d = ((mins(w) - mins(b)) % 1440 + 1440) % 1440, hrs = Math.round(d / 6) / 10;
+  return { bed: b, wake: w, hrs, dur: hrs + ' h', line: `😴 Slept ${fmtT(b)} → ${fmtT(w)} (${hrs} h)` };
+}
 function renderCheckin() {
   const day = dayOf(cur), sc = day.scores || {}, fl = feelsOf(day);
   const brief = [METRICS.filter(m => sc[m.k]).map(m => lvOf(m, sc[m.k])[0]).join(' '), fl.map(k => (FEELS.find(f => f[0] === k) || [])[1] || '').join('')].filter(Boolean).join('  ·  ') || 'Tap to log how you feel';
-  let h = `<div class="card ${ui.checkinOpen ? '' : 'folded'}"><h2 data-act="checkin"><span class="chev">${ui.checkinOpen ? '▾' : '▸'}</span><span>💗 How am I today?</span><span class="cnt">${ui.checkinOpen ? '' : esc(brief)}</span></h2>`;
+  let h = `<div id="checkincard" class="card ${ui.checkinOpen ? '' : 'folded'}"><h2 data-act="checkin"><span class="chev">${ui.checkinOpen ? '▾' : '▸'}</span><span>💗 How am I today?</span><span class="cnt">${ui.checkinOpen ? '' : esc(brief)}</span></h2>`;
   if (ui.checkinOpen) {
     METRICS.forEach(m => {
       const v = sc[m.k];
@@ -1154,6 +1176,8 @@ function renderCheckin() {
       m.lv.forEach(([e, en, ar], i) => { h += `<button class="sc lvb ${cur === i ? 'on' : ''}" data-act="score" data-k="${m.k}" data-id="${(i + 1) * 2}"><span class="le">${e}</span><span class="lw">${en}</span><span class="la" lang="ar">${ar}</span></button>`; });
       h += `</div></div>`;
     });
+    const sl = sleepOf(day);
+    h += `<div class="metric"><div class="mh"><span class="me">😴</span><b>My sleep</b> <span class="ar" lang="ar">النوم</span><span class="mv" id="sleepdur">${sl ? esc(sl.dur) : ''}</span></div><div class="sleeprow"><label>Went to bed<input type="time" data-sleep="bed" value="${esc((day.notes || {})['sleep:bed'] || '')}"></label><label>Woke up<input type="time" data-sleep="wake" value="${esc((day.notes || {})['sleep:wake'] || '')}"></label></div></div>`;
     h += `<div class="metric"><div class="mh"><span class="me">🫶</span><b>What am I feeling?</b></div><div class="feels">${FEELS.map(([k, e, en, ar]) => `<button class="feel ${fl.includes(k) ? 'on' : ''}" data-act="feel" data-id="${k}">${e} ${en} <span class="ar" lang="ar">${ar}</span></button>`).join('')}</div><div class="hint">Tap any that fit. Naming a feeling can make it a little lighter.</div></div>`;
     const doneNow = new Set(dayMains(day).map(x => x.id).filter(Boolean)), lift = heavyDay(day) && lifts().list.find(x => { const it = (cfg.areas.find(a => a.id === x.a) || { items: [] }).items.find(i => i.id === x.id); return it && itemVisible(it, cur) && !doneNow.has(x.id); });
     if (heavyDay(day)) h += `<div class="soft"><b>🫂 Heavy day? Be gentle with yourself.</b>Logging this already counts, and so does resting. You don’t have to fix everything today.${lift ? `<span class="liftnudge">🌿 Days with <b><bdi>${esc(lift.t)}</bdi></b> are often good days for you. Maybe today, if you feel up to it?</span>` : ''}<div style="margin-top:8px"><button class="btn small primary" data-act="breathe">🌬 Breathe with me · 1 min</button></div><div class="hint" style="margin-top:6px">If you ever feel unsafe, reach out to your therapist or local emergency services.</div></div>`;
@@ -1336,6 +1360,46 @@ function downloadIcs() {
   const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//My Journal//EN', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT', 'UID:myday-daily-reminder', 'DTSTAMP:' + stamp, 'DTSTART:' + ds, 'DURATION:PT10M', 'RRULE:FREQ=DAILY', 'SUMMARY:My Journal', 'DESCRIPTION:Take a minute for your tracker: ' + url, 'URL:' + url, 'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', 'DESCRIPTION:My Journal', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'my-journal-reminder.ics'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
+function searchNotes(q) {
+  const nq = arNorm(q).toLowerCase().trim(); if (nq.length < 2) return [];
+  const names = {}, areaN = {};
+  cfg.areas.forEach(a => { areaN[a.id] = a; a.items.forEach(i => { names[i.id] = i.text; kidsOf(i).forEach(x => { names[x.id] = x.text; }); }); });
+  const res = [], seen = new Set();
+  const hit = t => arNorm(t).toLowerCase().indexOf(nq);
+  const add = (k, d) => {
+    if (!d || seen.has(k)) return; seen.add(k);
+    const items = [];
+    Object.entries(d.notes || {}).forEach(([x, v]) => {
+      const tx = noteText(x, v); if (!tx) return;
+      const hw = x.startsWith('hw:') && (cfg.hw || []).find(h => h.id === x.slice(3));
+      items.push({ what: x === 'day' || x.startsWith('kt:') ? '📝 My day' : hw ? '🛋 ' + hw.text : /^good\d$/.test(x) ? '🌱 A good thing' : names[x] || (areaN[x] ? areaN[x].emoji + ' ' + areaN[x].name : '📝 Note'), txt: tx });
+    });
+    (d.extras || []).forEach(e => { items.push({ what: '✨ Something else I did', txt: e.t || '' }); (e.kids || []).forEach(x => items.push({ what: '✨ Something else I did', txt: x.t || '' })); });
+    const hits = items.filter(it => it.txt && hit(it.txt) >= 0);
+    if (hits.length) res.push({ k, hits });
+  };
+  Object.entries(days).forEach(([k, d]) => add(k, d));
+  localDocKeys().forEach(key => { if (key.startsWith('day-')) add(key.slice(4), lsGet(key)); });
+  return res.sort((a, b) => a.k < b.k ? 1 : -1);
+}
+function snippet(txt, q) {
+  const flat = txt.replace(/\s+/g, ' '), nf = arNorm(flat).toLowerCase(), nq = arNorm(q).toLowerCase().trim();
+  const i = nf.indexOf(nq);
+  if (i < 0 || nf.length !== flat.length) return esc(flat.slice(0, 160));
+  const a = Math.max(0, i - 50), b = Math.min(flat.length, i + nq.length + 80);
+  return (a > 0 ? '…' : '') + esc(flat.slice(a, i)) + '<mark>' + esc(flat.slice(i, i + nq.length)) + '</mark>' + esc(flat.slice(i + nq.length, b)) + (b < flat.length ? '…' : '');
+}
+function searchResultsHtml() {
+  const q = sr.q || '';
+  if (q.trim().length < 2) return '<div class="empty">Type at least two letters.</div>';
+  const res = searchNotes(q);
+  if (!res.length) return '<div class="empty">Nothing found for this word.</div>';
+  const n = res.reduce((s, r) => s + r.hits.length, 0);
+  return `<div class="hint">${n} match${n === 1 ? '' : 'es'} on ${res.length} day${res.length === 1 ? '' : 's'}</div>` + res.slice(0, 60).map(r => `<div class="jrow" data-act="searchgo" data-id="${r.k}" style="cursor:pointer"><b>${esc(fmtLong(r.k))}</b>${r.hits.slice(0, 4).map(h => `<div class="hint" style="margin-top:4px"><bdi>${esc(h.what)}</bdi></div><div dir="auto" style="font-size:14px;line-height:1.5">${snippet(h.txt, q)}</div>`).join('')}</div>`).join('') + (res.length > 60 ? '<div class="hint">Showing the newest 60 days.</div>' : '');
+}
+function renderSearch() {
+  document.getElementById('modal').innerHTML = closer('<h3>🔎 Search my notes</h3><div class="hint">Type a word to see every day it appears: day notes, task notes and things I did.</div><input class="note" type="search" dir="auto" data-srch placeholder="Search…" value="' + esc(sr.q || '') + '" style="width:100%;margin-top:8px"><div id="srchres" style="margin-top:8px">' + searchResultsHtml() + '</div><div style="margin-top:12px"><button class="btn" data-act="closepanel" style="width:100%">Close</button></div>');
+}
 function renderIdeas() {
   const list = (cfg.ideas || []).slice().sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (b.at || 0) - (a.at || 0));
   let b = '<h3>💡 Ideas for this app</h3><div class="hint">Write down anything you’d like to change or add: something that annoyed you, a feature you wish for. They’re saved with your journal, and you can copy the list to share.</div>';
@@ -1359,6 +1423,7 @@ function renderMenu() {
   b += row('opentidy', '🧹', 'Tidy up', 'Duplicates and merging items');
   const nArch = cfg.areas.reduce((n, a) => n + a.items.filter(i => i.arch).length, 0);
   b += row('openar', '🗄', 'Archive', nArch ? nArch + ' set aside — restore any time' : 'Topics you’ve set aside');
+  b += row('opensearch', '🔎', 'Search my notes', 'Find every day a word appears');
   b += '<h4>Make it mine</h4>';
   b += row('openlook', '✨', 'Look studio', 'Samples, fonts, size, roundness');
   b += row('cyclelay', '🧩', 'Layout: ' + (LAYOUTS.find(l => l[0] === (ui.layout || 'cards')) || LAYOUTS[0])[1], 'Tap to switch how the page looks');
@@ -1442,17 +1507,18 @@ async function buildSummary() {
       if (v.p) ln.kids.push(v.t);
     });
     d.extras.filter(e => !find(e.a)).forEach(e => g('other').lines.push({ t: e.t, kids: (e.kids || []).map(x => x.t) }));
-    return { key: k, groups, extra: therapyLines(d), day: d.notes.day || '', scores: d.scores || {}, total: groups.reduce((s, x) => s + x.lines.filter(l => !l.only).length, 0) };
+    return { key: k, groups, sleep: (sleepOf(d) || {}).line || '', extra: therapyLines(d), day: d.notes.day || '', scores: d.scores || {}, total: groups.reduce((s, x) => s + x.lines.filter(l => !l.only).length, 0) };
   });
 }
 function summaryText(data) {
   const out = []; let logged = 0;
   data.forEach(day => {
-    if (!day.total && !day.day && !day.groups.length && !scoreLine(day) && !feelLine(day) && !day.extra.length) return;
+    if (!day.total && !day.day && !day.groups.length && !day.sleep && !scoreLine(day) && !feelLine(day) && !day.extra.length) return;
     logged++;
     out.push(fmtLong(day.key));
     if (scoreLine(day)) out.push(`💗 ${scoreLine(day)}`);
     if (feelLine(day)) out.push(`🫶 Feeling: ${feelLine(day)}`);
+    if (day.sleep) out.push(day.sleep);
     day.groups.forEach(gr => {
       out.push(`${gr.emoji} ${gr.name}`);
       gr.lines.forEach(l => { out.push(`  ${l.only ? '•' : '✓'} ${l.t}`); l.kids.forEach(x => out.push(`      ↳ ${x}`)); if (l.n) out.push(`      📝 ${l.n.replace(/\n/g, ' ')}`); });
@@ -1675,7 +1741,7 @@ async function copyText(t) {
 
 /* ---------- events ---------- */
 async function go(k) { cur = k; await getDay(k); render(); [-6, -5, -4, -3, -2, -1].forEach(n => getDay(addDays(k, n)).then(renderWeek)); }
-const closeAll = () => { sum = cal = st = td = bk = ac = th = mn = tk = rm = ar = lk = bz = ia = null; };
+const closeAll = () => { sum = cal = st = td = bk = ac = th = mn = tk = rm = ar = lk = bz = ia = sr = null; };
 document.addEventListener('click', async ev => {
   if (ev.target.closest('[data-stop]') && !ev.target.closest('[data-act]')) return;
   const el = ev.target.closest('[data-act]'); if (!el) return;
@@ -1750,6 +1816,10 @@ document.addEventListener('click', async ev => {
     case 'archive': { const it = area && area.items.find(x => x.id === id); if (it) { it.arch = true; saveCfg(); toast('Archived — find it in More → Archive', 2800); } return render(); }
     case 'keep': ui.keepAt = ui.keepAt || {}; ui.keepAt[id] = skipsOf(id).size; saveUi(); return render();
     case 'openar': closeAll(); ar = {}; return render();
+    case 'searchgo': closeAll(); return go(id);
+    case 'opensearch': closeAll(); sr = { q: '' }; return render();
+    case 'eve': ui.checkinOpen = true; ui.eveOff = todayKey(); saveUi(); render(); return setTimeout(() => { const c = document.getElementById('checkincard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+    case 'eveoff': ui.eveOff = todayKey(); saveUi(); return render();
     case 'openideas': closeAll(); ia = {}; confirmDel = null; return render();
     case 'addidea': { const t = document.querySelector('[data-idea]'), v = (t && t.value || '').trim(); if (!v) return; cfg.ideas = (cfg.ideas || []).concat([{ id: uid(), text: v.slice(0, 1000), at: Date.now() }]); saveCfg(); toast('Saved 💡'); return render(); }
     case 'doneidea': { const x = (cfg.ideas || []).find(i => i.id === id); if (x) { if (x.done) delete x.done; else x.done = true; saveCfg(); } return render(); }
@@ -1843,6 +1913,8 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('change', ev => {
   const el = ev.target;
+  if (el.dataset && el.dataset.sleep) { const d = ensureDay(cur), key = 'sleep:' + el.dataset.sleep; if (el.value) d.notes[key] = el.value; else delete d.notes[key]; saveDay(cur); const sl = sleepOf(d), o = document.getElementById('sleepdur'); if (o) o.textContent = sl ? sl.dur : ''; return; }
+  if (el.dataset && el.dataset.srch !== undefined) return;
   if (el.dataset && el.dataset.remtime !== undefined) { ui.remind = Object.assign({ on: false, time: '20:00' }, ui.remind, { time: el.value || '20:00', last: null }); saveUi(); toast('Reminder time saved ✓'); return; }
   if (el.dataset && el.dataset.daystart !== undefined) { cfg.dayStart = Number(el.value) || 0; saveCfg(); cur = todayKey(); go(cur); return; }
   if (el.dataset && el.dataset.accent !== undefined) { applyTheme({ ...theme, accent: el.value }); saveTheme(); renderTheme(); return; }
@@ -1890,6 +1962,7 @@ document.addEventListener('keydown', ev => {
 document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.tagName === 'TEXTAREA') { fitTa(t); keepInView(t); }
+  if (t.dataset && t.dataset.srch !== undefined && sr) { sr.q = t.value; const r = document.getElementById('srchres'); if (r) r.innerHTML = searchResultsHtml(); return; }
   if (t.dataset && t.dataset.lookr !== undefined) { ui.look = Object.assign({}, ui.look, { r: Number(t.value) }); applyLook(); saveUi(); return; }
   if (t.dataset && t.dataset.accent !== undefined) { applyTheme({ ...theme, accent: t.value }); return; }
   if (t.dataset && t.dataset.ccol !== undefined) { applyTheme({ ...theme, custom: { ...theme.custom, [t.dataset.ccol]: t.value } }); return; }
