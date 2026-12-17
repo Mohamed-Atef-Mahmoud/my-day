@@ -222,6 +222,7 @@ textarea.note,textarea.grow{overflow-y:hidden;line-height:1.45}
 .mh b{font-weight:600}
 .mh .mv{margin-left:auto;font-weight:700;color:var(--accent);font-size:18px}
 .scale{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-top:6px}
+.ideatx{white-space:pre-wrap;line-height:1.5}.ideadone .ideatx{opacity:.55;text-decoration:line-through}
 .insight.lift{line-height:1.5}.soft .liftnudge{display:block;margin-top:8px}.soft .liftnudge b{display:inline;margin:0}
 .lvls{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:6px}
 .lvb{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 2px;line-height:1.15;font-weight:600}
@@ -547,7 +548,7 @@ let days = {};            // key -> {done:{id:{t,a,p?,pt?}}, extras:[{id,a,t,kid
 let cur = todayKey();
 let view = 'all';
 let editMode = false;
-let sum = null, cal = null, st = null, td = null, bk = null, ac = null, th = null, mn = null, tk = null, rm = null, ar = null, lk = null, ready = false, pendingRender = false;
+let ia = null, sum = null, cal = null, st = null, td = null, bk = null, ac = null, th = null, mn = null, tk = null, rm = null, ar = null, lk = null, ready = false, pendingRender = false;
 let confirmDel = null;
 let openKids = {}, openXKid = {}, openEditKids = {}, openEditDays = {};
 let ui = Object.assign({ collapsed: {}, hideDone: false, checkinOpen: true, ignored: {} }, (function () { try { return JSON.parse(localStorage.getItem('mydaytracker:ui')) || {}; } catch (e) { return {}; } })());
@@ -713,6 +714,7 @@ function flattenCfg(c) {
   });
   (c.hw || []).forEach(h => { m['hw:' + h.id] = JSON.stringify({ text: h.text, from: h.from, end: h.end || undefined }); });
   (c.talk || []).forEach(x => { m['tb:' + x.id] = JSON.stringify({ text: x.text, at: x.at }); });
+  (c.ideas || []).forEach(x => { m['ib:' + x.id] = JSON.stringify({ text: x.text, at: x.at, done: x.done ? true : undefined }); });
   if (c.theme) m['theme'] = JSON.stringify(c.theme);
   m['dayStart'] = String(c.dayStart || 0);
   return m;
@@ -722,6 +724,7 @@ function normCfg(v) {
   if (v.seed) c.seed = true;
   c.hw = (v.hw || []).map(h => ({ id: h.id, text: h.text, from: h.from, ...(h.end ? { end: h.end } : {}) }));
   c.talk = (v.talk || []).map(x => ({ id: x.id, text: x.text, at: x.at }));
+  c.ideas = (v.ideas || []).map(x => ({ id: x.id, text: x.text, at: x.at, ...(x.done ? { done: true } : {}) }));
   const base = v._u || 0;
   Object.keys(flattenCfg(c)).forEach(k => { if (c.t[k] === undefined) c.t[k] = base; });
   return c;
@@ -748,6 +751,7 @@ function mergeCfg(a, b) {
   });
   const out = { areas, t, dayStart: Number(val['dayStart']) || 0, _u: Math.max(a._u || 0, b._u || 0) };
   out.hw = keys.filter(k => k.startsWith('hw:')).map(k => ({ id: k.slice(3), ...JSON.parse(val[k]) })).sort((x, y) => String(x.from || '').localeCompare(String(y.from || '')));
+  out.ideas = keys.filter(k => k.startsWith('ib:')).map(k => ({ id: k.slice(3), ...JSON.parse(val[k]) })).sort((x, y) => (x.at || 0) - (y.at || 0));
   out.talk = keys.filter(k => k.startsWith('tb:')).map(k => ({ id: k.slice(3), ...JSON.parse(val[k]) })).sort((x, y) => (x.at || 0) - (y.at || 0));
   if (val['theme']) out.theme = JSON.parse(val['theme']);
   return out;
@@ -1030,7 +1034,7 @@ function render() {
   main.className = editMode ? '' : 'lay-' + (ui.layout || 'cards');
   if (!cfg.areas.length && !editMode) main.innerHTML = '<div class="empty">No areas yet. Tap “Edit areas” to create your first one.</div>';
   else main.innerHTML = (editMode ? '' : renderProgress() + (view === 'all' ? renderQuote() + renderCheckin() + renderMemory() : '')) + renderCards() + (editMode && view === 'all' ? '<button class="btn" data-act="addarea">＋ Add an area</button>' : '');
-  if (sum) renderSummary(); else if (cal) renderCal(); else if (st) renderStats(); else if (td) renderTidy(); else if (bk) renderBackup(); else if (ac) renderAccount(); else if (th) renderTheme(); else if (bz) renderBreath(); else if (lk) renderLook(); else if (ar) renderArchive(); else if (tk) renderTask(); else if (rm) renderRem(); else if (mn) renderMenu(); else document.getElementById('modal').innerHTML = '';
+  if (sum) renderSummary(); else if (cal) renderCal(); else if (st) renderStats(); else if (td) renderTidy(); else if (bk) renderBackup(); else if (ac) renderAccount(); else if (th) renderTheme(); else if (bz) renderBreath(); else if (ia) renderIdeas(); else if (lk) renderLook(); else if (ar) renderArchive(); else if (tk) renderTask(); else if (rm) renderRem(); else if (mn) renderMenu(); else document.getElementById('modal').innerHTML = '';
   requestAnimationFrame(fitAll);
 }
 function renderBanner() {
@@ -1332,25 +1336,43 @@ function downloadIcs() {
   const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//My Journal//EN', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT', 'UID:myday-daily-reminder', 'DTSTAMP:' + stamp, 'DTSTART:' + ds, 'DURATION:PT10M', 'RRULE:FREQ=DAILY', 'SUMMARY:My Journal', 'DESCRIPTION:Take a minute for your tracker: ' + url, 'URL:' + url, 'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', 'DESCRIPTION:My Journal', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'my-journal-reminder.ics'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
+function renderIdeas() {
+  const list = (cfg.ideas || []).slice().sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (b.at || 0) - (a.at || 0));
+  let b = '<h3>💡 Ideas for this app</h3><div class="hint">Write down anything you’d like to change or add: something that annoyed you, a feature you wish for. They’re saved with your journal, and you can copy the list to share.</div>';
+  b += '<textarea class="note" data-idea placeholder="My idea or note about the app…" rows="2"></textarea>';
+  b += '<div style="margin-top:8px"><button class="btn primary" data-act="addidea" style="width:100%">Save idea</button></div>';
+  if (!list.length) b += '<div class="empty">No ideas yet.</div>';
+  list.forEach(x => {
+    b += `<div class="jrow ${x.done ? 'ideadone' : ''}"><div class="ideatx" dir="auto">${esc(x.text)}</div><div class="hint">${esc(new Date(x.at || Date.now()).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }))}${x.done ? ' · done ✓' : ''}</div><div style="display:flex;gap:6px;margin-top:6px"><button class="btn small" data-act="doneidea" data-id="${esc(x.id)}">${x.done ? '↩ Reopen' : '✓ Done'}</button><button class="btn small" data-act="delidea" data-id="${esc(x.id)}">${confirmDel === 'idea' + x.id ? 'Tap again to delete' : '🗑'}</button></div></div>`;
+  });
+  if (list.length) b += '<div style="margin-top:10px"><button class="btn" data-act="copyideas" style="width:100%">📋 Copy the list</button></div>';
+  document.getElementById('modal').innerHTML = closer(b + '<div style="margin-top:12px"><button class="btn" data-act="closepanel" style="width:100%">Close</button></div>');
+}
 function renderMenu() {
   const allFolded = cfg.areas.length && cfg.areas.every(a => ui.collapsed[a.id]) && !ui.checkinOpen;
   const row = (act, icon, label, sub) => `<button class="menurow" data-act="${act}"><span class="mi">${icon}</span><span class="ml">${label}${sub ? `<span class="hint">${sub}</span>` : ''}</span></button>`;
   let b = '<h3>Menu</h3>';
+  b += row('today', '📍', 'Jump to today');
+  b += '<h4>My journal</h4>';
+  b += row('openstats', '📓', 'Journal stats', 'What lifts me, days I wrote, streaks');
   b += row('menuedit', '✏️', editMode ? 'Done editing' : 'Edit areas', 'Rename, add tasks and branches, choose days');
-  b += row('openstats', '📓', 'Journal stats', 'Days I wrote, topics I returned to, streaks');
   b += row('opentidy', '🧹', 'Tidy up', 'Duplicates and merging items');
   const nArch = cfg.areas.reduce((n, a) => n + a.items.filter(i => i.arch).length, 0);
   b += row('openar', '🗄', 'Archive', nArch ? nArch + ' set aside — restore any time' : 'Topics you’ve set aside');
+  b += '<h4>Make it mine</h4>';
+  b += row('openlook', '✨', 'Look studio', 'Samples, fonts, size, roundness');
   b += row('cyclelay', '🧩', 'Layout: ' + (LAYOUTS.find(l => l[0] === (ui.layout || 'cards')) || LAYOUTS[0])[1], 'Tap to switch how the page looks');
-  b += row('openrm', '🔔', 'Reminders & inspiration', 'Daily reminder, verse of the day, streak style');
-  b += row('openlook', '✨', 'Look studio', 'Samples, fonts, size, roundness, layout');
   b += row('opentheme', '🎨', 'Colors & settings', 'Colors, when my day starts');
-  b += row('openac', '☁️', 'Sync', session ? 'Signed in as ' + esc(session.user.email || '') : (SB ? 'Sign in to use all your devices' : 'Not set up'));
-  b += row('openbk', '💾', 'Backup & restore', 'Download or restore a copy');
-  b += '<h4>View</h4>';
+  b += row('openrm', '🔔', 'Reminders & inspiration', 'Daily reminder, verse of the day, streak style');
+  b += '<h4>Page view</h4>';
   b += row(allFolded ? 'unfoldall' : 'foldall', allFolded ? '▾' : '▸', allFolded ? 'Expand everything' : 'Collapse everything', 'All areas and “How am I today?” together');
   b += row('hidedone', ui.hideDone ? '👁' : '🙈', ui.hideDone ? 'Show completed tasks' : 'Hide completed tasks');
-  b += row('today', '📍', 'Jump to today');
+  b += '<h4>My data</h4>';
+  b += row('openac', '☁️', 'Sync', session ? 'Signed in as ' + esc(session.user.email || '') : (SB ? 'Sign in to use all your devices' : 'Not set up'));
+  b += row('openbk', '💾', 'Backup & restore', 'Download or restore a copy');
+  const nIdeas = (cfg.ideas || []).filter(x => !x.done).length;
+  b += '<h4>This app</h4>';
+  b += row('openideas', '💡', 'Ideas for this app', nIdeas ? nIdeas + ' open — notes on what to improve' : 'Write down what to improve or add');
   document.getElementById('modal').innerHTML = closer(b + '<div style="margin-top:12px"><button class="btn" data-act="closepanel" style="width:100%">Close</button></div>');
 }
 
@@ -1653,7 +1675,7 @@ async function copyText(t) {
 
 /* ---------- events ---------- */
 async function go(k) { cur = k; await getDay(k); render(); [-6, -5, -4, -3, -2, -1].forEach(n => getDay(addDays(k, n)).then(renderWeek)); }
-const closeAll = () => { sum = cal = st = td = bk = ac = th = mn = tk = rm = ar = lk = bz = null; };
+const closeAll = () => { sum = cal = st = td = bk = ac = th = mn = tk = rm = ar = lk = bz = ia = null; };
 document.addEventListener('click', async ev => {
   if (ev.target.closest('[data-stop]') && !ev.target.closest('[data-act]')) return;
   const el = ev.target.closest('[data-act]'); if (!el) return;
@@ -1728,6 +1750,11 @@ document.addEventListener('click', async ev => {
     case 'archive': { const it = area && area.items.find(x => x.id === id); if (it) { it.arch = true; saveCfg(); toast('Archived — find it in More → Archive', 2800); } return render(); }
     case 'keep': ui.keepAt = ui.keepAt || {}; ui.keepAt[id] = skipsOf(id).size; saveUi(); return render();
     case 'openar': closeAll(); ar = {}; return render();
+    case 'openideas': closeAll(); ia = {}; confirmDel = null; return render();
+    case 'addidea': { const t = document.querySelector('[data-idea]'), v = (t && t.value || '').trim(); if (!v) return; cfg.ideas = (cfg.ideas || []).concat([{ id: uid(), text: v.slice(0, 1000), at: Date.now() }]); saveCfg(); toast('Saved 💡'); return render(); }
+    case 'doneidea': { const x = (cfg.ideas || []).find(i => i.id === id); if (x) { if (x.done) delete x.done; else x.done = true; saveCfg(); } return render(); }
+    case 'delidea': if (confirmDel !== 'idea' + id) { confirmDel = 'idea' + id; return render(); } cfg.ideas = (cfg.ideas || []).filter(i => i.id !== id); confirmDel = null; saveCfg(); return render();
+    case 'copyideas': return copyText((cfg.ideas || []).slice().sort((a, b) => (a.at || 0) - (b.at || 0)).map(x => `${x.done ? '[done] ' : '• '}${x.text}`).join('\n'));
     case 'restore': { cfg.areas.forEach(a => a.items.forEach(x => { if (x.id === id) { delete x.arch; ui.keepAt = ui.keepAt || {}; ui.keepAt[id] = skipsOf(id).size; } })); saveUi(); saveCfg(); toast('Restored to your daily page ✓'); return render(); }
     case 'layout': ui.layout = id; saveUi(); return render();
     case 'cyclelay': { closeAll(); const ks = LAYOUTS.map(l => l[0]); ui.layout = ks[(ks.indexOf(ui.layout || 'cards') + 1) % ks.length]; saveUi(); return render(); }
