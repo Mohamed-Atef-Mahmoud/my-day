@@ -140,8 +140,6 @@ textarea,input:not([type]),input[type=text],.tx,.ipv,.sum-note,.jrow,.mtx{unicod
 .feel.on .ar{color:var(--accent-ink);opacity:.85}
 .soft{background:var(--soft);border-radius:14px;padding:12px;margin-top:10px;font-size:14px;line-height:1.5}
 .soft b{display:block;font-size:15px;margin-bottom:2px}
-.memo .mtx{font-size:16px;line-height:1.7;padding:4px 2px;white-space:pre-wrap}
-.memo .mtx b{font-weight:700}
 .breath{text-align:center;padding:6px 0 4px}
 .bcirc{width:190px;height:190px;border-radius:50%;margin:18px auto;background:radial-gradient(circle at 35% 35%,var(--soft),var(--accent));transform:scale(.55);transition:transform 1s ease-in-out;opacity:.9}
 .bcirc.in{transform:scale(1);transition-duration:4s}
@@ -1035,7 +1033,7 @@ function render() {
   const main = document.getElementById('main');
   main.className = editMode ? '' : 'lay-' + (ui.layout || 'cards');
   if (!cfg.areas.length && !editMode) main.innerHTML = '<div class="empty">No areas yet. Tap “Edit areas” to create your first one.</div>';
-  else main.innerHTML = (editMode ? '' : renderProgress() + (view === 'all' ? renderQuote() + renderCheckin() + renderMemory() : '')) + renderCards() + (editMode && view === 'all' ? '<button class="btn" data-act="addarea">＋ Add an area</button>' : '');
+  else main.innerHTML = (editMode ? '' : renderProgress() + (view === 'all' ? renderQuote() + renderCheckin() : '')) + renderCards() + (editMode && view === 'all' ? '<button class="btn" data-act="addarea">＋ Add an area</button>' : '');
   if (sum) renderSummary(); else if (cal) renderCal(); else if (st) renderStats(); else if (td) renderTidy(); else if (bk) renderBackup(); else if (ac) renderAccount(); else if (th) renderTheme(); else if (bz) renderBreath(); else if (sr) renderSearch(); else if (ia) renderIdeas(); else if (lk) renderLook(); else if (ar) renderArchive(); else if (tk) renderTask(); else if (rm) renderRem(); else if (mn) renderMenu(); else document.getElementById('modal').innerHTML = '';
   requestAnimationFrame(fitAll);
 }
@@ -1127,35 +1125,6 @@ function liftsHtml() {
   return h;
 }
 let memMemo = null;
-function memories() {
-  const tk = todayKey();
-  if (memMemo && memMemo.k === tk) return memMemo.list;
-  const names = {}, areaN = {}, list = [], seen = new Set();
-  cfg.areas.forEach(a => { areaN[a.id] = a; a.items.forEach(i => { names[i.id] = i.text; kidsOf(i).forEach(x => { names[x.id] = x.text; }); }); });
-  const add = (k, d) => {
-    if (!d || k >= tk || seen.has(k)) return; seen.add(k);
-    Object.entries(d.notes || {}).forEach(([x, v]) => {
-      const tx = noteText(x, v); if (!tx) return;
-      const hw = x.startsWith('hw:') && (cfg.hw || []).find(h => h.id === x.slice(3));
-      list.push({ k, kind: 'note', what: x === 'day' || x.startsWith('kt:') ? '' : hw ? '🛋 ' + hw.text : /^good\d$/.test(x) ? '🌱 A good thing' : names[x] || (areaN[x] ? areaN[x].emoji + ' ' + areaN[x].name : ''), txt: tx });
-    });
-    const wins = dayMains({ done: d.done || {}, extras: d.extras || [] }).map(m => (m.id && names[m.id]) || m.t).filter(Boolean);
-    if (wins.length) list.push({ k, kind: 'wins', wins });
-  };
-  Object.entries(days).forEach(([k, d]) => add(k, d));
-  localDocKeys().forEach(key => { if (key.startsWith('day-')) add(key.slice(4), lsGet(key)); });
-  memMemo = { k: tk, list };
-  return list;
-}
-function renderMemory() {
-  if (ui.memory === false) return '';
-  const list = memories(); if (!list.length) return '';
-  const tk = todayKey();
-  let i; if (ui.mpick && ui.mpick.k === tk && list[ui.mpick.i]) i = ui.mpick.i; else { let h = 11; for (const c of tk) h = (h * 33 + c.charCodeAt(0)) >>> 0; i = h % list.length; }
-  const m = list[i];
-  const body = m.kind === 'note' ? `${m.what ? `<b>${esc(m.what)}</b> — ` : ''}${esc(m.txt)}` : `You did: ${m.wins.slice(0, 5).map(w => '✓ ' + esc(w)).join('  ·  ')}${m.wins.length > 5 ? '  ·  …' : ''}`;
-  return `<div class="card quote memo"><div class="qk">💌 From my journal · ${esc(fmtShort(m.k))}</div><div class="mtx" dir="auto">${body}</div><div class="qb"><button class="btn small" data-act="mnext">🔀 Another</button><button class="btn small" data-act="goto" data-id="${m.k}">Open that day</button></div></div>`;
-}
 const fmtT = t => { const [h, m] = t.split(':').map(Number), d = new Date(2000, 0, 1, h, m); return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
 function sleepOf(day) {
   const n = (day && day.notes) || {}, b = n['sleep:bed'], w = n['sleep:wake'];
@@ -1318,7 +1287,6 @@ function renderRem() {
   b += tg('gentle', 'Gentle streaks', 'One missed day doesn’t reset a streak. The attempt matters.', on('gentle'));
   b += tg('cheer', 'Words of encouragement', 'A kind message when you finish something.', on('cheer'));
   b += '<h4>Verse or hadith of the day</h4>';
-  b += tg('memory', 'Memories from my journal', 'Brings back something you wrote or did on an earlier day.', on('memory'));
   b += tg('quote', 'Show one each day', 'A different one daily, with full tashkeel. Tap “Another” for more.', on('quote'));
   b += '<div class="hint">Texts come from the Uthmani Qur’an and the Forty Hadith of an-Nawawi. Please double-check anything you plan to share or quote.</div>';
   b += `<h4>Add my own</h4><textarea class="note" id="myq-ar" dir="rtl" lang="ar" placeholder="الآية أو الحديث بالتشكيل" style="min-height:60px"></textarea><input id="myq-ref" placeholder="Source (optional)" maxlength="120" style="margin-top:6px"><button class="btn small" data-act="addquote" style="margin-top:6px">＋ Add</button>`;
@@ -1806,7 +1774,6 @@ document.addEventListener('click', async ev => {
     case 'openstats': closeAll(); st = { range: 30 }; return render();
     case 'feel': { const d = ensureDay(cur), f = feelsOf(d).slice(), i = f.indexOf(id); if (i >= 0) f.splice(i, 1); else f.push(id); if (f.length) d.scores.feel = f; else delete d.scores.feel; saveDay(cur); return render(); }
     case 'breathe': closeAll(); bz = { t0: performance.now() }; return render();
-    case 'mnext': { const n = memories().length; ui.mpick = { k: todayKey(), i: Math.floor(Math.random() * n) }; saveUi(); return render(); }
     case 'share': try { await navigator.share({ text: sum.text || '' }); } catch (e) {} return;
     case 'openlook': closeAll(); lk = {}; return render();
     case 'look': { const o = LOOKS.find(x => x.k === id); if (!o) return; ui.look = { font: o.font, fs: o.fs, r: o.r, pad: o.pad }; ui.layout = o.layout; saveUi(); applyLook(); applyTheme({ ...theme, preset: o.theme, accent: '', custom: {} }); saveTheme(); return render(); }
