@@ -1573,6 +1573,11 @@ async function renderStats() {
   if (w1 || w0) journal += `<div class="insight">This week you did <b>${w1}</b> things${w0 ? ` vs <b>${w0}</b> last week ${w1 > w0 ? '📈' : w1 < w0 ? '🌱 (a quieter week is okay)' : '〰️'}` : ''}.</div>`;
   const hap = hkeys.filter(k => days[k] && days[k].scores && days[k].scores.happy).sort((a, b) => days[b].scores.happy - days[a].scores.happy)[0];
   if (hap) journal += `<div class="insight">😊 Your happiest logged day lately: <b>${esc(fmtShort(hap))}</b> (${esc(lvWord(METRICS[0], days[hap].scores.happy))}).</div>`;
+  const slp = keys.map(k => ({ k, s: sleepOf(days[k]) })).filter(x => x.s);
+  if (slp.length) {
+    const full = slp.filter(x => x.s.hrs), avg = full.length ? Math.round(full.reduce((c, x) => c + x.s.hrs, 0) / full.length * 10) / 10 : 0, last = slp[slp.length - 1];
+    journal += `<div class="insight">😴 Sleep: ${avg ? `about <b>${avg} h</b> a night on average (${full.length} night${full.length === 1 ? '' : 's'} logged). ` : ''}Latest, <b>${esc(fmtShort(last.k))}</b>: ${esc(last.s.line.replace('😴 ', ''))}.</div>`;
+  }
   journal += '<h4>✍️ Days I wrote</h4>' + (wrote.length ? wrote.slice().reverse().slice(0, 6).map(w => `<div class="jrow"><b>${esc(fmtShort(w.k))}</b>${esc(w.txt.length > 110 ? w.txt.slice(0, 110) + '…' : w.txt)}</div>`).join('') : '<div class="hint">No notes in this period yet — tap ✎ beside any task to write.</div>');
   journal += '<h4>🔁 Topics I returned to</h4>' + (returned.length ? returned.map(t => `<div class="hb"><span class="l">${esc(t.t)}</span><div class="bar"><i style="width:${Math.round(t.n / maxR * 100)}%"></i></div><b>${t.n}d</b></div>`).join('') : '<div class="hint">Come back to the same thing on two or more days and it shows up here.</div>');
   const sk = streakOf(null);
