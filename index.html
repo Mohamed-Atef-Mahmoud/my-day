@@ -1128,7 +1128,10 @@ let memMemo = null;
 const fmtT = t => { const [h, m] = t.split(':').map(Number), d = new Date(2000, 0, 1, h, m); return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
 function sleepOf(day) {
   const n = (day && day.notes) || {}, b = n['sleep:bed'], w = n['sleep:wake'];
-  if (!b || !w || !/^\d\d:\d\d$/.test(b) || !/^\d\d:\d\d$/.test(w)) return null;
+  const ok = x => /^\d\d:\d\d$/.test(x || '');
+  if (ok(b) && !ok(w)) return { bed: b, hrs: 0, dur: '', line: `😴 Went to bed ${fmtT(b)}` };
+  if (ok(w) && !ok(b)) return { wake: w, hrs: 0, dur: '', line: `😴 Woke up ${fmtT(w)}` };
+  if (!ok(b) || !ok(w)) return null;
   const mins = x => { const [h, m] = x.split(':').map(Number); return h * 60 + m; };
   const d = ((mins(w) - mins(b)) % 1440 + 1440) % 1440, hrs = Math.round(d / 6) / 10;
   return { bed: b, wake: w, hrs, dur: hrs + ' h', line: `😴 Slept ${fmtT(b)} → ${fmtT(w)} (${hrs} h)` };
