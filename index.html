@@ -171,7 +171,7 @@ textarea,input:not([type]),input[type=text],.tx,.ipv,.sum-note,.jrow,.mtx{unicod
 .extras{margin-top:6px;border-top:1px dashed var(--line);padding-top:8px}
 .extra{display:flex;align-items:center;gap:8px;padding:4px 6px}
 .extra .box{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-.extra .tx{flex:1}
+.extra{flex-wrap:wrap}.extra .tx{flex:1 1 55%;white-space:pre-wrap;min-width:0}.extra .xb{display:flex;gap:4px;margin-left:auto}
 .extra.kid{padding-left:38px;color:var(--mute)}
 .row{display:flex;gap:6px;margin-top:8px}
 .row textarea{resize:none;line-height:1.4;display:block}.row textarea+.btn{align-self:flex-start;margin-top:2px}
@@ -261,6 +261,7 @@ input[type=color]{width:52px;height:38px;border:1px solid var(--line);border-rad
 .menurow .ml .hint{font-weight:400}
 .sleeprow{display:flex;gap:10px;margin-top:6px}.sleeprow label{flex:1;font-size:12px;color:var(--mute)}.sleeprow input{display:block;width:100%;margin-top:3px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
 mark{background:var(--soft);color:inherit;font-weight:700;border-radius:3px;padding:0 1px}
+.sumnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}.sumnav .sl{font-weight:600;text-align:center;flex:1}.sumnav .btn{min-width:42px;font-size:18px}.sumnav .btn:disabled{opacity:.3}
 </style>
 </head>
 <body>
@@ -439,7 +440,7 @@ const lvWord = (m, v) => { const l = lvOf(m, v); return l[0] + ' ' + l[1]; };
 // an average of stored scores → the word it is closest to
 const lvAvg = (m, avg) => m.lv[Math.max(0, Math.min(4, Math.round(avg / 2) - 1))];
 
-const HWX = 'hwx:', isMark = x => x.startsWith('skip:') || x.startsWith(HWX) || x.startsWith('sleep:');
+const HWX = 'hwx:', isMark = x => x.startsWith('skip:') || x.startsWith(HWX) || x.startsWith('sleep:') || x.startsWith('imp:');
 function noteText(x, v) {
   if (!v || isMark(x)) return '';
   if (x.startsWith('kt:')) { try { const o = JSON.parse(v); return o.k ? 'Kinder thought: ' + o.k : (o.t || o.s || ''); } catch (e) { return ''; } }
@@ -550,7 +551,7 @@ let view = 'all';
 let editMode = false;
 let sr = null, ia = null, sum = null, cal = null, st = null, td = null, bk = null, ac = null, th = null, mn = null, tk = null, rm = null, ar = null, lk = null, ready = false, pendingRender = false;
 let confirmDel = null;
-let openKids = {}, openXKid = {}, openEditKids = {}, openEditDays = {};
+let xedit = null, openKids = {}, openXKid = {}, openEditKids = {}, openEditDays = {};
 let ui = Object.assign({ collapsed: {}, hideDone: false, checkinOpen: true, ignored: {} }, (function () { try { return JSON.parse(localStorage.getItem('mydaytracker:ui')) || {}; } catch (e) { return {}; } })());
 const saveUi = () => { try { localStorage.setItem('mydaytracker:ui', JSON.stringify(ui)); } catch (e) {} };
 
@@ -1191,8 +1192,9 @@ function itemRows(a, i, d) {
   const kids = kidsOf(i), s = itemState(i, d), n = kids.filter(k => d.done[k.id]).length, note = d.notes[i.id] || '', ist = itemStats(i);
   const openK = kids.length && openKids[i.id];
   const skipped = s === 'none' && !!d.notes['skip:' + i.id], nsk = skipsOf(i.id).size, offer = nsk >= 3 && nsk > ((ui.keepAt || {})[i.id] || 0);
-  let h = `<div class="it ${openNote[i.id] || openK || offer ? 'open' : ''}"><div class="itemrow"><button class="item ${s === 'full' ? 'done' : s === 'part' ? 'part' : ''} ${skipped ? 'skipped' : ''}" data-act="toggle" data-a="${esc(a.id)}" data-id="${esc(i.id)}"><span class="box">${s === 'full' ? '✓' : s === 'part' ? '–' : skipped ? '⏭' : ''}</span><span class="tx">${esc(i.text)}${skipped ? ' <span class="hint">· skipped today</span>' : ''}</span></button>`;
+  let h = `<div class="it ${openNote[i.id] || openK || offer ? 'open' : ''}"><div class="itemrow"><button class="item ${s === 'full' ? 'done' : s === 'part' ? 'part' : ''} ${skipped ? 'skipped' : ''}" data-act="toggle" data-a="${esc(a.id)}" data-id="${esc(i.id)}"><span class="box">${s === 'full' ? '✓' : s === 'part' ? '–' : skipped ? '⏭' : ''}</span><span class="tx">${d.notes['imp:' + i.id] ? '⭐ ' : ''}${esc(i.text)}${skipped ? ' <span class="hint">· skipped today</span>' : ''}</span></button>`;
   if (ist.total > 0) h += `<button class="chip" data-act="itemsk" data-a="${esc(a.id)}" data-id="${esc(i.id)}" title="Streak & history">${ist.cur >= 2 ? '🔥' + ist.cur + ' · ' : ''}${totalTier(ist.total)}${ist.total}</button>`;
+  h += `<button class="chip nb ${d.notes['imp:' + i.id] ? 'on' : ''}" data-act="imp" data-id="${esc(i.id)}" title="Mark important" aria-label="Mark important">${d.notes['imp:' + i.id] ? '⭐' : '☆'}</button>`;
   h += `<button class="chip nb ${note ? 'on' : ''}" data-act="inote" data-id="${esc(i.id)}" title="Write a note">${note ? '📝' : '✎'}</button>`;
   if (s === 'none') h += `<button class="chip nb" data-act="skip" data-id="${esc(i.id)}" title="${skipped ? 'Undo skip' : 'Skip today'}">${skipped ? '↩' : '⏭'}</button>`;
   if (kids.length) h += `<button class="kt" data-act="kidopen" data-id="${esc(i.id)}">${n}/${kids.length} ${openKids[i.id] ? '▾' : '▸'}</button>`;
@@ -1226,13 +1228,17 @@ function renderCard(a, d) {
   if (extras.length) {
     h += '<div class="extras">';
     extras.forEach(e => {
-      h += `<div class="extra"><span class="box">✓</span><span class="tx">${esc(e.t)}</span><button class="btn small" data-act="xkidtoggle" data-id="${esc(e.id)}">＋ branch</button><button class="btn small" data-act="delextra" data-id="${esc(e.id)}" aria-label="Remove">✕</button></div>`;
-      (e.kids || []).forEach(k => { h += `<div class="extra kid"><span class="tx">↳ ${esc(k.t)}</span><button class="btn small" data-act="delxkid" data-id="${esc(e.id)}" data-k="${esc(k.id)}" aria-label="Remove">✕</button></div>`; });
-      if (openXKid[e.id]) h += `<div class="row indent"><textarea class="grow" rows="1" data-add-xkid="${esc(e.id)}" placeholder="Which part did you do?" maxlength="200"></textarea><button class="btn small" data-act="addxkid" data-id="${esc(e.id)}">Add</button></div>`;
+      if (xedit === e.id) h += `<div class="row"><textarea class="grow" rows="1" data-xedit maxlength="500">${esc(e.t)}</textarea><button class="btn small primary" data-act="savex" style="align-self:flex-start">Save</button><button class="btn small" data-act="cancelx" style="align-self:flex-start">Cancel</button></div>`;
+      else h += `<div class="extra"><span class="box">✓</span><span class="tx" dir="auto">${e.imp ? '⭐ ' : ''}${esc(e.t)}</span><span class="xb"><button class="btn small" data-act="impx" data-id="${esc(e.id)}" title="Mark important" aria-label="Mark important">${e.imp ? '⭐' : '☆'}</button><button class="btn small" data-act="editx" data-id="${esc(e.id)}" title="Edit" aria-label="Edit">✎</button><button class="btn small" data-act="xkidtoggle" data-id="${esc(e.id)}">＋ branch</button><button class="btn small" data-act="delextra" data-id="${esc(e.id)}" aria-label="Remove">✕</button></span></div>`;
+      (e.kids || []).forEach(k => {
+        if (xedit === e.id + ':' + k.id) h += `<div class="row indent"><textarea class="grow" rows="1" data-xedit maxlength="500">${esc(k.t)}</textarea><button class="btn small primary" data-act="savex" style="align-self:flex-start">Save</button><button class="btn small" data-act="cancelx" style="align-self:flex-start">Cancel</button></div>`;
+        else h += `<div class="extra kid"><span class="tx" dir="auto">↳ ${esc(k.t)}</span><span class="xb"><button class="btn small" data-act="editx" data-id="${esc(e.id)}" data-k="${esc(k.id)}" title="Edit" aria-label="Edit">✎</button><button class="btn small" data-act="delxkid" data-id="${esc(e.id)}" data-k="${esc(k.id)}" aria-label="Remove">✕</button></span></div>`;
+      });
+      if (openXKid[e.id]) h += `<div class="row indent"><textarea class="grow" rows="1" data-add-xkid="${esc(e.id)}" placeholder="Which part did you do?" maxlength="500"></textarea><button class="btn small" data-act="addxkid" data-id="${esc(e.id)}">Add</button></div>`;
     });
     h += '</div>';
   }
-  h += `<div class="row"><textarea class="grow" rows="1" data-add-extra="${esc(a.id)}" placeholder="Something else I did…" maxlength="200"></textarea><button class="btn small" data-act="addextra" data-a="${esc(a.id)}">Add</button></div>`;
+  h += `<div class="row"><textarea class="grow" rows="1" data-add-extra="${esc(a.id)}" placeholder="Something else I did…" maxlength="500"></textarea><button class="btn small" data-act="addextra" data-a="${esc(a.id)}">Add</button></div>`;
   if (view !== 'all' || d.notes[a.id]) {
     h += `<textarea class="note" data-note="${esc(a.id)}" placeholder="Note for ${esc(a.name)} today…">${esc(d.notes[a.id] || '')}</textarea>`;
   }
@@ -1463,11 +1469,12 @@ async function buildSummary() {
       const lines = [];
       a.items.forEach(i => {
         const kids = kidsOf(i), dk = kids.filter(x => d.done[x.id]);
-        if (dk.length) lines.push({ t: i.text, kids: dk.map(x => x.text), n: d.notes[i.id] || '' });
-        else if (d.done[i.id]) lines.push({ t: i.text, kids: [], n: d.notes[i.id] || '' });
-        else if (d.notes[i.id]) lines.push({ t: i.text, kids: [], n: d.notes[i.id], only: true });
+        const imp = !!d.notes['imp:' + i.id];
+        if (dk.length) lines.push({ t: i.text, imp, kids: dk.map(x => x.text), n: d.notes[i.id] || '' });
+        else if (d.done[i.id]) lines.push({ t: i.text, imp, kids: [], n: d.notes[i.id] || '' });
+        else if (d.notes[i.id]) lines.push({ t: i.text, imp, kids: [], n: d.notes[i.id], only: true });
       });
-      d.extras.filter(e => e.a === a.id).forEach(e => lines.push({ t: e.t, kids: (e.kids || []).map(x => x.t) }));
+      d.extras.filter(e => e.a === a.id).forEach(e => lines.push({ t: e.t, imp: !!e.imp, kids: (e.kids || []).map(x => x.t) }));
       if (lines.length || d.notes[a.id]) g(a.id).lines.push(...lines);
     });
     Object.entries(d.done).forEach(([id, v]) => {
@@ -1477,7 +1484,7 @@ async function buildSummary() {
       if (!ln) { ln = { t: v.p ? v.pt : v.t, kids: [] }; gr.lines.push(ln); }
       if (v.p) ln.kids.push(v.t);
     });
-    d.extras.filter(e => !find(e.a)).forEach(e => g('other').lines.push({ t: e.t, kids: (e.kids || []).map(x => x.t) }));
+    d.extras.filter(e => !find(e.a)).forEach(e => g('other').lines.push({ t: e.t, imp: !!e.imp, kids: (e.kids || []).map(x => x.t) }));
     return { key: k, groups, sleep: (sleepOf(d) || {}).line || '', extra: therapyLines(d), day: d.notes.day || '', scores: d.scores || {}, total: groups.reduce((s, x) => s + x.lines.filter(l => !l.only).length, 0) };
   });
 }
@@ -1492,7 +1499,7 @@ function summaryText(data) {
     if (day.sleep) out.push(day.sleep);
     day.groups.forEach(gr => {
       out.push(`${gr.emoji} ${gr.name}`);
-      gr.lines.forEach(l => { out.push(`  ${l.only ? '•' : '✓'} ${l.t}`); l.kids.forEach(x => out.push(`      ↳ ${x}`)); if (l.n) out.push(`      📝 ${l.n.replace(/\n/g, ' ')}`); });
+      gr.lines.forEach(l => { out.push(`  ${l.only ? '•' : '✓'} ${l.imp ? '⭐ ' : ''}${l.t.replace(/\n/g, '\n      ')}`); l.kids.forEach(x => out.push(`      ↳ ${x.replace(/\n/g, '\n        ')}`)); if (l.n) out.push(`      📝 ${l.n.replace(/\n/g, ' ')}`); });
       if (gr.note) out.push(`  📝 ${gr.note}`);
     });
     if (day.day) out.push(`📝 ${day.day}`);
@@ -1500,8 +1507,14 @@ function summaryText(data) {
     out.push('');
   });
   if (!out.length) return 'Nothing logged for this period yet.';
-  if (data.length > 1) out.push(`🌿 Showed up on ${logged} day${logged === 1 ? '' : 's'}`);
   return out.join('\n').trim();
+}
+function sumNav() {
+  const t = todayKey(); let label, canNext;
+  if (sum.range === 'month') { const m = sum.month || cur.slice(0, 7); label = parseKey(m + '-01').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }); canNext = m < t.slice(0, 7); }
+  else if (sum.range === 'week') { label = fmtShort(addDays(cur, -6)) + ' – ' + fmtShort(cur); canNext = cur < t; }
+  else { label = fmtLong(cur); canNext = cur < t; }
+  return `<div class="sumnav"><button class="btn small" data-act="sumstep" data-id="-1" aria-label="Previous">‹</button><span class="sl">${esc(label)}</span><button class="btn small" data-act="sumstep" data-id="1" aria-label="Next" ${canNext ? '' : 'disabled'}>›</button></div>`;
 }
 async function renderSummary() {
   const data = await buildSummary();
@@ -1509,13 +1522,14 @@ async function renderSummary() {
   sum.text = summaryText(data);
   let body = '';
   data.forEach(day => {
-    if (!day.groups.length && !day.day && !scoreLine(day) && !feelLine(day) && !day.extra.length) return;
+    if (!day.groups.length && !day.day && !day.sleep && !scoreLine(day) && !feelLine(day) && !day.extra.length) return;
     body += `<div class="sum-day sum-head"><span>${esc(fmtLong(day.key))}</span><button class="btn small" data-act="editday" data-id="${day.key}">✏️ Edit day</button></div>`;
     if (scoreLine(day)) body += `<div class="sum-line">💗 ${esc(scoreLine(day))}</div>`;
     if (feelLine(day)) body += `<div class="sum-line">🫶 ${esc(feelLine(day))}</div>`;
+    if (day.sleep) body += `<div class="sum-line">${esc(day.sleep)}</div>`;
     day.groups.forEach(gr => {
       body += `<div class="sum-area">${esc(gr.emoji)} ${esc(gr.name)}</div>`;
-      gr.lines.forEach(l => { body += `<div class="sum-line">${l.only ? '•' : '✓'} <bdi>${esc(l.t)}</bdi></div>`; l.kids.forEach(x => { body += `<div class="sum-kid">↳ <bdi>${esc(x)}</bdi></div>`; }); if (l.n) body += `<div class="sum-kid" style="font-style:italic">📝 ${esc(l.n)}</div>`; });
+      gr.lines.forEach(l => { body += `<div class="sum-line" style="white-space:pre-wrap">${l.only ? '•' : '✓'} ${l.imp ? '⭐ ' : ''}<bdi>${esc(l.t)}</bdi></div>`; l.kids.forEach(x => { body += `<div class="sum-kid" style="white-space:pre-wrap">↳ <bdi>${esc(x)}</bdi></div>`; }); if (l.n) body += `<div class="sum-kid" style="font-style:italic">📝 ${esc(l.n)}</div>`; });
       if (gr.note) body += `<div class="sum-note">${esc(gr.note)}</div>`;
     });
     if (day.day) body += `<div class="sum-note" style="margin-top:6px">📝 ${esc(day.day)}</div>`;
@@ -1525,7 +1539,7 @@ async function renderSummary() {
   document.getElementById('modal').innerHTML = closer(`
     <div class="sum-head" style="flex-wrap:wrap"><h3>What I did</h3>
       <div class="seg">${[['day', 'Day'], ['week', '7 days'], ['month', 'Month'], ['custom', 'Custom']].map(([r, l]) => `<button data-act="range" data-id="${r}" class="${sum.range === r ? 'on' : ''}">${l}</button>`).join('')}</div>
-    </div>${sum.range === 'custom' ? `<div class="row"><input type="date" data-sumdate="from" value="${esc(sum.from)}"><input type="date" data-sumdate="to" value="${esc(sum.to)}"></div>` : ''}${body}
+    </div>${sum.range !== 'custom' ? sumNav() : ''}${sum.range === 'custom' ? `<div class="row"><input type="date" data-sumdate="from" value="${esc(sum.from)}"><input type="date" data-sumdate="to" value="${esc(sum.to)}"></div>` : ''}${body}
     <div style="display:flex;gap:8px;margin-top:16px"><button class="btn primary" data-act="copy" style="flex:1">Copy list</button>${navigator.share ? '<button class="btn" data-act="share">📤 Share</button>' : ''}<button class="btn" data-act="closepanel">Close</button></div>`);
 }
 
@@ -1742,6 +1756,16 @@ document.addEventListener('click', async ev => {
     case 'checkin': ui.checkinOpen = !ui.checkinOpen; saveUi(); return render();
     case 'score': { const d = ensureDay(cur), v = Number(id), k = el.dataset.k; if (d.scores[k] && lvIdx(d.scores[k]) === lvIdx(v)) delete d.scores[k]; else d.scores[k] = v; saveDay(cur); return render(); }
     case 'addextra': { const inp = document.querySelector(`[data-add-extra="${aid}"]`); return addExtra(aid, inp.value); }
+    case 'impx': { const e = ensureDay(cur).extras.find(x => x.id === id); if (e) { if (e.imp) delete e.imp; else e.imp = true; saveDay(cur); } return render(); }
+    case 'imp': { const d = ensureDay(cur), key = 'imp:' + id; if (d.notes[key]) delete d.notes[key]; else d.notes[key] = '1'; saveDay(cur); return render(); }
+    case 'editx': xedit = el.dataset.k ? id + ':' + el.dataset.k : id; render(); return setTimeout(() => { const t = document.querySelector('[data-xedit]'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 30);
+    case 'cancelx': xedit = null; return render();
+    case 'savex': {
+      const t = document.querySelector('[data-xedit]'), v = t ? t.value.trim() : '', [eid, kid] = String(xedit || '').split(':');
+      const e = ensureDay(cur).extras.find(x => x.id === eid);
+      if (e && v) { if (kid) { const k = (e.kids || []).find(x => x.id === kid); if (k) k.t = v; } else e.t = v; saveDay(cur); }
+      xedit = null; return render();
+    }
     case 'delextra': { const d = ensureDay(cur); d.extras = d.extras.filter(e => e.id !== id); saveDay(cur); return render(); }
     case 'xkidtoggle': openXKid[id] = !openXKid[id]; return render();
     case 'addxkid': {
@@ -1827,6 +1851,12 @@ document.addEventListener('click', async ev => {
     case 'calday': closeAll(); return go(id);
     case 'calsum': { const m = cal.month; closeAll(); sum = { range: 'month', month: m, from: m + '-01', to: m + '-01' }; return render(); }
     case 'editday': closeAll(); return go(id);
+    case 'sumstep': {
+      const n = Number(id), t = todayKey();
+      if (sum.range === 'month') { const [y, mo] = (sum.month || cur.slice(0, 7)).split('-').map(Number), d = new Date(y, mo - 1 + n, 1), m = d.getFullYear() + '-' + pad(d.getMonth() + 1); if (m > t.slice(0, 7)) return; sum.month = m; return renderSummary(); }
+      let k = addDays(cur, sum.range === 'week' ? 7 * n : n); if (k > t) k = t;
+      cur = k; await getDay(k); return render();
+    }
     case 'range': sum.range = id; if (id === 'month') sum.month = cur.slice(0, 7); return renderSummary();
     case 'srange': st.range = Number(id); return renderStats();
     case 'copy': return copyText(sum.text || '');
@@ -1928,7 +1958,7 @@ document.addEventListener('focusin', ev => { const t = ev.target; if (t && t.tag
 document.addEventListener('keydown', ev => {
   if (ev.key !== 'Enter') return;
   const t = ev.target, q = s => document.querySelector(s);
-  if (t.tagName === 'TEXTAREA' && (t.dataset.addExtra || t.dataset.addXkid)) { if (ev.isComposing) return; ev.preventDefault(); }
+  if (t.tagName === 'TEXTAREA' && (t.dataset.addExtra || t.dataset.addXkid || t.dataset.xedit !== undefined)) { if (ev.isComposing) return; if (!(ev.ctrlKey || ev.metaKey)) return; ev.preventDefault(); if (t.dataset.xedit !== undefined) { const b = q('[data-act=savex]'); if (b) b.click(); return; } }
   if (t.dataset.addExtra) q(`[data-act="addextra"][data-a="${t.dataset.addExtra}"]`).click();
   if (t.dataset.addItem) q(`[data-act="additem"][data-a="${t.dataset.addItem}"]`).click();
   if (t.dataset.addKid) q(`[data-act="addkid"][data-id="${t.dataset.addKid}"]`).click();
